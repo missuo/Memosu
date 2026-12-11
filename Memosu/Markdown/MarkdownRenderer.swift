@@ -107,7 +107,9 @@ enum MarkdownRenderer {
                     quote.append(String(q)); i += 1
                 }
                 newBlock()
-                let para = paragraph(style, indent: 16, head: 0)
+                // Wrapped lines continue exactly under the text after the bar, not under the bar.
+                let barIndent = ceil(("▍ " as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: style.baseSize)]).width)
+                let para = paragraph(style, indent: barIndent, head: 0)
                 let barAttrs: [NSAttributedString.Key: Any] = [
                     .foregroundColor: Theme.accent.withAlphaComponent(0.5),
                     .font: UIFont.systemFont(ofSize: style.baseSize),
