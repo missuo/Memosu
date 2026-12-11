@@ -46,12 +46,22 @@ Debug builds read these environment variables, which is handy for simulator test
 | `MEMOSU_DEBUG_HOST`, `MEMOSU_DEBUG_TOKEN` | Sign in without the login screen |
 | `MEMOSU_DEBUG_SCREEN` | Open `compose`, `detail`, `settings`, `resources`, `explore`, `archived` or `sidebar` |
 | `MEMOSU_DEBUG_RESET=1` | Remove all saved accounts |
+| `MEMOSU_DEBUG_PREFILL_TOKEN` | Prefill the access token field on the login screen |
 
 ```sh
 SIMCTL_CHILD_MEMOSU_DEBUG_HOST=https://memos.example.com \
 SIMCTL_CHILD_MEMOSU_DEBUG_TOKEN=memos_pat_... \
 xcrun simctl launch booted me.missuo.Memosu
 ```
+
+## License
+
+Memosu is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you can
+read, build, change and share it for any noncommercial purpose, but not sell it or use it
+commercially. The App Store version is the official build.
+
+[MemosKit](MemosKit) is separately licensed under the [MIT License](MemosKit/LICENSE), so you can use
+the SDK in any app, commercial or not.
 
 ---
 

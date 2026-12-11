@@ -88,3 +88,8 @@ swift test
 # Read-only checks against a real server:
 MEMOS_URL=https://memos.example.com MEMOS_TOKEN=memos_pat_... swift test --filter LiveTests
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE). This applies to MemosKit only; the Memosu app in the parent
+repository has its own license.

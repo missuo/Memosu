@@ -31,10 +31,10 @@ final class SettingsViewController: UITableViewController {
     /// The app's own source, then what it's built on.
     private var openSourceRows: [Link] {
         [
-            Link(title: L("Source Code"), value: nil, url: Self.sourceURL,
-                 detail: "github.com/missuo/Memosu"),
+            Link(title: "Memosu", value: nil, url: Self.sourceURL,
+                 detail: L("PolyForm Noncommercial License")),
             Link(title: "MemosKit", value: nil, url: Self.sourceURL + "/tree/main/MemosKit",
-                 detail: L("Swift SDK for the Memos API")),
+                 detail: L("Swift SDK for the Memos API, MIT License")),
             Link(title: "Fluent UI System Icons", value: nil, url: "https://github.com/microsoft/fluentui-system-icons",
                  detail: L("Icons by Microsoft, MIT License")),
         ]
@@ -76,7 +76,7 @@ final class SettingsViewController: UITableViewController {
         case .accounts: L("Accounts")
         case .preferences: L("Writing")
         case .about: L("About")
-        case .openSource: L("Open Source")
+        case .openSource: L("Source Code")
         case .sync, .signOut: nil
         }
     }

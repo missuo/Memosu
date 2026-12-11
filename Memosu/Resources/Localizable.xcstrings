@@ -878,17 +878,6 @@
         }
       }
     },
-    "Open Source": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "开源"
-          }
-        }
-      }
-    },
     "Password": {
       "extractionState": "manual",
       "localizations": {
@@ -940,6 +929,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "置顶"
+          }
+        }
+      }
+    },
+    "PolyForm Noncommercial License": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PolyForm 非商业许可证"
           }
         }
       }
@@ -1274,13 +1274,13 @@
         }
       }
     },
-    "Swift SDK for the Memos API": {
+    "Swift SDK for the Memos API, MIT License": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Memos API 的 Swift SDK"
+            "value": "Memos API 的 Swift SDK，MIT 许可证"
           }
         }
       }
