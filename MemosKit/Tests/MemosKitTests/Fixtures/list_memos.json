@@ -1,0 +1,45 @@
+{
+  "memos": [
+    {
+      "name": "memos/abc123",
+      "creator": "users/alice",
+      "content": "Hello **world** #inbox\n\n- [ ] buy milk\n- [x] ship it",
+      "visibility": "PRIVATE",
+      "state": "NORMAL",
+      "pinned": true,
+      "attachments": [
+        {
+          "name": "attachments/img1",
+          "creator": "users/alice",
+          "filename": "photo 1.png",
+          "type": "image/png",
+          "content": "",
+          "externalLink": "",
+          "memo": "memos/abc123",
+          "size": "222445",
+          "createTime": "2025-02-24T08:56:29Z"
+        }
+      ],
+      "relations": [],
+      "reactions": [
+        { "name": "memos/abc123/reactions/1", "creator": "users/bob", "reactionType": "👍", "createTime": "2025-02-24T09:00:00.123456Z" }
+      ],
+      "tags": ["inbox"],
+      "property": { "title": "", "hasLink": false, "hasCode": false, "hasTaskList": true, "hasIncompleteTasks": true, "hasInlineImage": false },
+      "snippet": "Hello world #inbox buy milk ship it",
+      "createTime": "2026-07-15T11:46:18Z",
+      "updateTime": "2026-07-15T11:50:38Z",
+      "commentCount": 2
+    },
+    {
+      "name": "memos/def456",
+      "creator": "users/alice",
+      "content": "A comment",
+      "visibility": "SOME_FUTURE_VALUE",
+      "state": "NORMAL",
+      "parent": "memos/abc123",
+      "createTime": "2026-07-16T01:02:03.5Z"
+    }
+  ],
+  "nextPageToken": "CAMQAw=="
+}

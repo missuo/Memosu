@@ -1,0 +1,270 @@
+import MemosKit
+import UIKit
+
+// MARK: - Avatar
+
+final class AvatarView: UIView {
+    private let imageView = UIImageView()
+    private let initials = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = Theme.tagBackground
+        clipsToBounds = true
+        imageView.contentMode = .scaleAspectFill
+        initials.textAlignment = .center
+        initials.textColor = Theme.accent
+        addSubview(initials)
+        addSubview(imageView)
+        initials.pinEdges(to: self)
+        imageView.pinEdges(to: self)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.width / 2
+        initials.font = .systemFont(ofSize: bounds.width * 0.42, weight: .semibold)
+    }
+
+    func configure(user: User?, fallbackName: String = "") {
+        let name = user?.title ?? fallbackName
+        initials.text = name.first.map { String($0).uppercased() } ?? "?"
+        imageView.image = nil
+        imageView.setImage(url: AppState.shared.avatarURL(for: user))
+    }
+
+    func configure(url: URL?, name: String) {
+        initials.text = name.first.map { String($0).uppercased() } ?? "?"
+        imageView.image = nil
+        imageView.setImage(url: url)
+    }
+}
+
+// MARK: - Heatmap
+
+/// GitHub-style activity grid of memos created per day. Shows as many weeks as fit the width.
+final class HeatmapView: UIView {
+    private var counts: [Date: Int] = [:]
+    private var maxCount = 1
+    private let gap: CGFloat = 3
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        contentMode = .redraw
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: HeatmapView, _: UITraitCollection) in
+            view.setNeedsDisplay()
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(timestamps: [Date]) {
+        let cal = Calendar.current
+        var c: [Date: Int] = [:]
+        for t in timestamps { c[cal.startOfDay(for: t), default: 0] += 1 }
+        counts = c
+        maxCount = max(c.values.max() ?? 1, 1)
+        setNeedsDisplay()
+    }
+
+    override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: 7 * 12 + 6 * 3) }
+
+    override func draw(_ rect: CGRect) {
+        let cal = Calendar.current
+        let cell = (bounds.height - gap * 6) / 7
+        guard cell > 0 else { return }
+        let columns = max(Int((bounds.width + gap) / (cell + gap)), 1)
+        let totalWidth = cell * CGFloat(columns) + gap * CGFloat(columns - 1)
+        let originX = (bounds.width - totalWidth) / 2
+
+        let today = cal.startOfDay(for: Date())
+        let weekday = (cal.component(.weekday, from: today) - cal.firstWeekday + 7) % 7 // 0 = first day of week
+        let accent = Theme.accent.resolvedColor(with: traitCollection)
+        let empty = UIColor.tertiarySystemFill.resolvedColor(with: traitCollection)
+
+        for col in 0..<columns {
+            for row in 0..<7 {
+                let offset = (columns - 1 - col) * 7 + (weekday - row)
+                guard let day = cal.date(byAdding: .day, value: -offset, to: today), offset >= 0 else { continue }
+                let count = counts[day] ?? 0
+                let color: UIColor
+                if count == 0 {
+                    color = empty
+                } else {
+                    let level = 0.35 + 0.65 * min(Double(count) / Double(min(maxCount, 4)), 1)
+                    color = accent.withAlphaComponent(level)
+                }
+                let r = CGRect(x: originX + CGFloat(col) * (cell + gap), y: CGFloat(row) * (cell + gap), width: cell, height: cell)
+                color.setFill()
+                UIBezierPath(roundedRect: r, cornerRadius: cell * 0.25).fill()
+            }
+        }
+    }
+
+}
+
+// MARK: - Markdown text view
+
+protocol MemoTextViewDelegate: AnyObject {
+    func memoTextView(_ view: MemoTextView, didTapTag tag: String)
+    func memoTextView(_ view: MemoTextView, didToggleTaskAt line: Int)
+}
+
+/// Non-editable text view that renders Markdown and routes tag/task taps.
+final class MemoTextView: UITextView, UITextViewDelegate {
+    weak var memoDelegate: MemoTextViewDelegate?
+
+    init() {
+        super.init(frame: .zero, textContainer: nil)
+        isEditable = false
+        isScrollEnabled = false
+        isSelectable = true
+        backgroundColor = .clear
+        textContainerInset = .zero
+        textContainer.lineFragmentPadding = 0
+        textContainer.lineBreakMode = .byTruncatingTail
+        linkTextAttributes = [:]
+        dataDetectorTypes = []
+        delegate = self
+        setContentCompressionResistancePriority(.required, for: .vertical)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Lets taps outside links fall through to the cell (so tapping a card opens it).
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard super.hitTest(point, with: event) != nil else { return nil }
+        if selectedRange.length > 0 { return self }
+        guard let pos = closestPosition(to: point) else { return nil }
+        let offset = self.offset(from: beginningOfDocument, to: pos)
+        guard offset >= 0, offset <= attributedText.length else { return nil }
+        // Check the character at and before the touch (closestPosition snaps to boundaries).
+        for i in [offset, offset - 1] where i >= 0 && i < attributedText.length {
+            if attributedText.attribute(.link, at: i, effectiveRange: nil) != nil {
+                if let range = textRange(from: position(from: beginningOfDocument, offset: i)!,
+                                         to: position(from: beginningOfDocument, offset: i + 1)!) {
+                    let rect = firstRect(for: range).insetBy(dx: -6, dy: -6)
+                    if rect.contains(point) { return self }
+                }
+            }
+        }
+        return nil
+    }
+
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+        guard case let .link(url) = textItem.content else { return defaultAction }
+        switch MarkdownRenderer.action(for: url) {
+        case let .tag(tag):
+            return UIAction { [weak self] _ in
+                guard let self else { return }
+                memoDelegate?.memoTextView(self, didTapTag: tag)
+            }
+        case let .toggleTask(line):
+            return UIAction { [weak self] _ in
+                guard let self else { return }
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                memoDelegate?.memoTextView(self, didToggleTaskAt: line)
+            }
+        case .open:
+            return defaultAction
+        }
+    }
+
+    func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
+        if case let .link(url) = textItem.content, url.scheme == MarkdownRenderer.scheme { return nil }
+        return UITextItem.MenuConfiguration(menu: defaultMenu)
+    }
+}
+
+// MARK: - Image grid
+
+/// 1 image: wide; 2+: square tiles in a 3-column grid (like Memos web / MoeMemos).
+final class ImageGridView: UIView {
+    var onTap: ((Int) -> Void)?
+    private var imageViews: [UIImageView] = []
+    private var heightConstraint: NSLayoutConstraint!
+    private var urls: [URL] = []
+    private let spacing: CGFloat = 4
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        heightConstraint = heightAnchor.constraint(equalToConstant: 0)
+        heightConstraint.priority = .init(999)
+        heightConstraint.isActive = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func configure(urls: [URL], width: CGFloat) {
+        self.urls = urls
+        while imageViews.count < urls.count {
+            let iv = UIImageView()
+            iv.contentMode = .scaleAspectFill
+            iv.clipsToBounds = true
+            iv.layer.cornerRadius = 6
+            iv.layer.cornerCurve = .continuous
+            iv.backgroundColor = .tertiarySystemFill
+            iv.isUserInteractionEnabled = true
+            iv.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped(_:))))
+            addSubview(iv)
+            imageViews.append(iv)
+        }
+        for (i, iv) in imageViews.enumerated() {
+            iv.isHidden = i >= urls.count
+            iv.tag = i
+            if i < urls.count { iv.setImage(url: urls[i]) } else { iv.cancelImageLoad(); iv.image = nil }
+        }
+        heightConstraint.constant = Self.height(count: urls.count, width: width)
+        setNeedsLayout()
+    }
+
+    static func height(count: Int, width: CGFloat) -> CGFloat {
+        guard count > 0, width > 0 else { return 0 }
+        if count == 1 { return min(width * 0.66, 300) }
+        let side = (width - 8) / 3
+        let rows = CGFloat((count + 2) / 3)
+        return rows * side + (rows - 1) * 4
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = bounds.width
+        if urls.count == 1 {
+            imageViews.first?.frame = CGRect(x: 0, y: 0, width: w, height: bounds.height)
+            return
+        }
+        let side = (w - spacing * 2) / 3
+        for (i, iv) in imageViews.enumerated() where i < urls.count {
+            let r = i / 3, c = i % 3
+            iv.frame = CGRect(x: CGFloat(c) * (side + spacing), y: CGFloat(r) * (side + spacing), width: side, height: side)
+        }
+    }
+
+    func imageView(at index: Int) -> UIImageView? { imageViews.indices.contains(index) ? imageViews[index] : nil }
+
+    @objc private func tapped(_ g: UITapGestureRecognizer) {
+        guard let v = g.view else { return }
+        onTap?(v.tag)
+    }
+}
+
+// MARK: - Chips
+
+final class ChipButton: UIButton {
+    convenience init(title: String, highlighted: Bool = false) {
+        self.init(type: .system)
+        var config = UIButton.Configuration.filled()
+        config.cornerStyle = .capsule
+        config.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 9, bottom: 4, trailing: 9)
+        config.baseBackgroundColor = highlighted ? Theme.tagBackground : .quaternarySystemFill
+        config.baseForegroundColor = highlighted ? Theme.accent : .label
+        var attr = AttributedString(title)
+        attr.font = Theme.font(.footnote, weight: .medium)
+        config.attributedTitle = attr
+        configuration = config
+    }
+}
