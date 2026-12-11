@@ -38,6 +38,9 @@ final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestur
         }
 
         scroll.keyboardDismissMode = .interactive
+        // The scroll view ends at the keyboard but doesn't follow the focused field on its own:
+        // the lower fields (the password) would sit behind the keyboard.
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidShow), name: UIResponder.keyboardDidShowNotification, object: nil)
         // Tapping anywhere outside a field puts the keyboard away.
         let tap = UITapGestureRecognizer(target: view, action: #selector(UIView.endEditing(_:)))
         tap.cancelsTouchesInView = false
@@ -187,7 +190,11 @@ final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestur
             field.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -trailing),
         ])
         // Tapping the box's padding focuses the field too.
-        box.addGestureRecognizer(UITapGestureRecognizer(target: field, action: #selector(UIResponder.becomeFirstResponder)))
+        // Same delegate as the page's tap: touches on controls (the field itself, the paste and eye
+        // buttons) are left alone, otherwise this tap would swallow the paste control's tap.
+        let focus = UITapGestureRecognizer(target: field, action: #selector(UIResponder.becomeFirstResponder))
+        focus.delegate = self
+        box.addGestureRecognizer(focus)
         boxes[ObjectIdentifier(field)] = box
 
         let group = UIStackView(arrangedSubviews: [caption, box])
@@ -200,6 +207,28 @@ final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestur
 
     func textFieldDidBeginEditing(_ textField: UITextField) {
         boxes[ObjectIdentifier(textField)]?.isEditing = true
+        // Moving between fields with the keyboard already up.
+        DispatchQueue.main.async { [weak self] in self?.revealFocusedField() }
+    }
+
+    @objc private func keyboardDidShow() { revealFocusedField() }
+
+    /// Scrolls the focused field's box, with a little room around it, above the keyboard.
+    private func revealFocusedField() {
+        guard let field = [hostField, tokenField, usernameField, passwordField].first(where: \.isFirstResponder),
+              let box = boxes[ObjectIdentifier(field)] else { return }
+        view.layoutIfNeeded()
+        // Computed by hand: scrollRectToVisible leaves the offset alone here.
+        let rect = box.convert(box.bounds, to: scroll).insetBy(dx: 0, dy: -16)
+        let inset = scroll.adjustedContentInset
+        let minY = -inset.top
+        let maxY = max(minY, scroll.contentSize.height + inset.bottom - scroll.bounds.height)
+        var y = scroll.contentOffset.y
+        if rect.maxY > y + scroll.bounds.height - inset.bottom { y = rect.maxY - scroll.bounds.height + inset.bottom }
+        if rect.minY < y + inset.top { y = rect.minY - inset.top }
+        y = min(max(y, minY), maxY)
+        guard abs(y - scroll.contentOffset.y) > 0.5 else { return }
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: true)
     }
 
     func textFieldDidEndEditing(_ textField: UITextField) {
