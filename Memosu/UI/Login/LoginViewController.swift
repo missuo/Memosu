@@ -3,7 +3,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Sign in with an access token or a username and password.
-/// A plain form: a wordmark, one sentence, labelled fields on hairlines, one button.
+/// A plain form: a wordmark, one sentence, labelled filled fields, one button.
 final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestureRecognizerDelegate {
     enum Mode { case initial, addAccount }
 
@@ -164,20 +164,46 @@ final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestur
         field.font = Theme.font(.body)
         field.adjustsFontForContentSizeCategory = true
         field.translatesAutoresizingMaskIntoConstraints = false
-        field.heightAnchor.constraint(greaterThanOrEqualToConstant: 40).isActive = true
+        field.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
     }
 
-    /// A small label over a borderless field with a hairline underneath.
+    /// A small label over a filled, rounded box holding the field. The box takes the accent
+    /// outline while its field is being edited.
     private func field(_ label: String, _ field: UITextField) -> UIView {
         let caption = UILabel()
         caption.text = label
         caption.font = Theme.font(.footnote, weight: .medium)
         caption.textColor = Theme.secondaryText
         field.accessibilityLabel = label
-        let group = UIStackView(arrangedSubviews: [caption, field, UIView.hairline()])
+
+        let box = FieldBox()
+        box.addSubview(field)
+        field.translatesAutoresizingMaskIntoConstraints = false
+        let trailing: CGFloat = field is SecretField ? 4 : 10
+        NSLayoutConstraint.activate([
+            field.topAnchor.constraint(equalTo: box.topAnchor),
+            field.bottomAnchor.constraint(equalTo: box.bottomAnchor),
+            field.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 14),
+            field.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -trailing),
+        ])
+        // Tapping the box's padding focuses the field too.
+        box.addGestureRecognizer(UITapGestureRecognizer(target: field, action: #selector(UIResponder.becomeFirstResponder)))
+        boxes[ObjectIdentifier(field)] = box
+
+        let group = UIStackView(arrangedSubviews: [caption, box])
         group.axis = .vertical
-        group.spacing = 2
+        group.spacing = 6
         return group
+    }
+
+    private var boxes: [ObjectIdentifier: FieldBox] = [:]
+
+    func textFieldDidBeginEditing(_ textField: UITextField) {
+        boxes[ObjectIdentifier(textField)]?.isEditing = true
+    }
+
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        boxes[ObjectIdentifier(textField)]?.isEditing = false
     }
 
     private func updateMethod() {
@@ -279,16 +305,25 @@ final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestur
 /// system greys it out whenever the clipboard holds no text, including text copied in another app.
 final class SecretField: UITextField {
     private let revealButton = UIButton(type: .system)
-    private let pasteControl: UIPasteControl = {
+    private var pasteControl = SecretField.makePasteControl(for: UITraitCollection.current)
+    private let buttons = UIStackView()
+
+    /// The paste control refuses translucent colors (it falls back to a black disc) and reads
+    /// dynamic colors only once, so it gets opaque colors resolved for the current appearance:
+    /// the field box's fill, and a gray matching the eye button. It's rebuilt when the appearance changes.
+    private static func makePasteControl(for traits: UITraitCollection) -> UIPasteControl {
         let config = UIPasteControl.Configuration()
         config.displayMode = .iconOnly
         config.cornerStyle = .capsule
-        // The paste control refuses translucent colors (it falls back to its default black disc),
-        // so both colors are opaque: the page background and a gray matching the eye button.
-        config.baseForegroundColor = .systemGray
-        config.baseBackgroundColor = .systemBackground
-        return UIPasteControl(configuration: config)
-    }()
+        config.baseForegroundColor = UIColor.systemGray.resolvedColor(with: traits)
+        config.baseBackgroundColor = UIColor.secondarySystemBackground.resolvedColor(with: traits)
+        let control = UIPasteControl(configuration: config)
+        control.accessibilityLabel = L("Paste")
+        control.translatesAutoresizingMaskIntoConstraints = false
+        control.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        control.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        return control
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -299,20 +334,27 @@ final class SecretField: UITextField {
         config.baseForegroundColor = Theme.secondaryText
         config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
         revealButton.configuration = config
-        for control in [pasteControl, revealButton] as [UIView] {
-            control.translatesAutoresizingMaskIntoConstraints = false
-            control.widthAnchor.constraint(equalToConstant: 36).isActive = true
-            control.heightAnchor.constraint(equalToConstant: 36).isActive = true
-        }
+        revealButton.translatesAutoresizingMaskIntoConstraints = false
+        revealButton.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        revealButton.heightAnchor.constraint(equalToConstant: 36).isActive = true
         pasteControl.target = self
-        pasteControl.accessibilityLabel = L("Paste")
         revealButton.addAction(UIAction { [weak self] _ in self?.toggleReveal() }, for: .touchUpInside)
         updateRevealButton()
 
-        let buttons = UIStackView(arrangedSubviews: [pasteControl, revealButton])
+        buttons.addArrangedSubview(pasteControl)
+        buttons.addArrangedSubview(revealButton)
         buttons.alignment = .center
         rightView = buttons
         rightViewMode = .always
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.rebuildPasteControl() }
+    }
+
+    private func rebuildPasteControl() {
+        let control = SecretField.makePasteControl(for: traitCollection)
+        control.target = self
+        pasteControl.removeFromSuperview()
+        buttons.insertArrangedSubview(control, at: 0)
+        pasteControl = control
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -369,5 +411,27 @@ final class SecretField: UITextField {
     private func updateRevealButton() {
         revealButton.configuration?.image = (isSecureTextEntry ? Icon.eye : Icon.eyeOff).image(22)
         revealButton.accessibilityLabel = isSecureTextEntry ? L("Show") : L("Hide")
+    }
+}
+
+/// The filled, rounded container behind a login field.
+final class FieldBox: UIView {
+    var isEditing = false { didSet { updateBorder() } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .secondarySystemBackground
+        layer.cornerRadius = 12
+        layer.cornerCurve = .continuous
+        layer.borderWidth = 1.5
+        updateBorder()
+        // CGColor doesn't follow light/dark changes on its own.
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateBorder() }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func updateBorder() {
+        layer.borderColor = isEditing ? Theme.accent.cgColor : UIColor.clear.cgColor
     }
 }
