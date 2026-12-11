@@ -1,9 +1,10 @@
 import MemosKit
 import UIKit
+import UniformTypeIdentifiers
 
 /// Sign in with an access token or a username and password.
 /// A plain form: a wordmark, one sentence, labelled fields on hairlines, one button.
-final class LoginViewController: UIViewController, UITextFieldDelegate {
+final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestureRecognizerDelegate {
     enum Mode { case initial, addAccount }
 
     private let mode: Mode
@@ -40,6 +41,7 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
         // Tapping anywhere outside a field puts the keyboard away.
         let tap = UITapGestureRecognizer(target: view, action: #selector(UIView.endEditing(_:)))
         tap.cancelsTouchesInView = false
+        tap.delegate = self
         view.addGestureRecognizer(tap)
         scroll.alwaysBounceVertical = true
         view.addSubview(scroll)
@@ -248,64 +250,110 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
             }
         }
     }
+
+    /// Taps on a field or a button (Paste, Show/Hide, Sign In) keep the keyboard up; only empty space dismisses it.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var v = touch.view
+        while let current = v {
+            if current is UIControl { return false }
+            v = current.superview
+        }
+        return true
+    }
 }
 
 /// A secret field (access token, password): hidden by default, with a button that pastes the
 /// clipboard over the whole field (a secret is pasted whole, trimmed) and one that shows or hides it.
+///
+/// Paste is a system `UIPasteControl`: a tap on it is the user's permission, so iOS shows no
+/// "Allow Paste" prompt (a denied or missing prompt made a plain button paste nothing), and the
+/// system greys it out whenever the clipboard holds no text, including text copied in another app.
 final class SecretField: UITextField {
     private let revealButton = UIButton(type: .system)
-    private let pasteButton = UIButton(type: .system)
+    private let pasteControl: UIPasteControl = {
+        let config = UIPasteControl.Configuration()
+        config.displayMode = .iconOnly
+        config.cornerStyle = .capsule
+        // The paste control refuses translucent colors (it falls back to its default black disc),
+        // so both colors are opaque: the page background and a gray matching the eye button.
+        config.baseForegroundColor = .systemGray
+        config.baseBackgroundColor = .systemBackground
+        return UIPasteControl(configuration: config)
+    }()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isSecureTextEntry = true
+        pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: [UTType.plainText.identifier])
 
-        for button in [pasteButton, revealButton] {
-            var config = UIButton.Configuration.plain()
-            config.baseForegroundColor = Theme.secondaryText
-            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
-            button.configuration = config
-            button.translatesAutoresizingMaskIntoConstraints = false
-            button.widthAnchor.constraint(equalToConstant: 36).isActive = true
-            button.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        var config = UIButton.Configuration.plain()
+        config.baseForegroundColor = Theme.secondaryText
+        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+        revealButton.configuration = config
+        for control in [pasteControl, revealButton] as [UIView] {
+            control.translatesAutoresizingMaskIntoConstraints = false
+            control.widthAnchor.constraint(equalToConstant: 36).isActive = true
+            control.heightAnchor.constraint(equalToConstant: 36).isActive = true
         }
-        pasteButton.configuration?.image = Icon.paste.image(22)
-        pasteButton.accessibilityLabel = L("Paste")
-        pasteButton.addAction(UIAction { [weak self] _ in self?.pasteClipboard() }, for: .touchUpInside)
+        pasteControl.target = self
+        pasteControl.accessibilityLabel = L("Paste")
         revealButton.addAction(UIAction { [weak self] _ in self?.toggleReveal() }, for: .touchUpInside)
         updateRevealButton()
 
-        let buttons = UIStackView(arrangedSubviews: [pasteButton, revealButton])
+        let buttons = UIStackView(arrangedSubviews: [pasteControl, revealButton])
         buttons.alignment = .center
         rightView = buttons
         rightViewMode = .always
-
-        updatePasteButton()
-        NotificationCenter.default.addObserver(self, selector: #selector(updatePasteButton),
-                                               name: UIPasteboard.changedNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(updatePasteButton),
-                                               name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// `hasStrings` doesn't read the clipboard, so it never triggers the paste prompt.
-    @objc private func updatePasteButton() {
-        pasteButton.isEnabled = UIPasteboard.general.hasStrings
+    override func canPaste(_ itemProviders: [NSItemProvider]) -> Bool {
+        itemProviders.contains { $0.canLoadObject(ofClass: String.self) }
     }
 
-    private func pasteClipboard() {
-        guard let string = UIPasteboard.general.string else { return }
-        text = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        sendActions(for: .editingChanged)
+    /// Called by the paste control (and by the field's own Paste menu): the clipboard replaces the whole field.
+    override func paste(itemProviders: [NSItemProvider]) {
+        guard let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: String.self) }) else { return }
+        _ = provider.loadObject(ofClass: String.self) { [weak self] string, _ in
+            guard let string else { return }
+            let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            Task { @MainActor in self?.replaceText(with: trimmed) }
+        }
+    }
+
+    /// A secure field that is being edited wipes text set from code on the next keystroke.
+    /// Typing the text in through `insertText` makes it the field's own, so later keystrokes append.
+    private func replaceText(with string: String) {
+        if isFirstResponder {
+            text = ""
+            insertText(string)
+        } else {
+            text = string
+            sendActions(for: .editingChanged)
+        }
+    }
+
+    @discardableResult
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        // Coming back to a hidden field normally clears it on the first keystroke; keep what is there.
+        if became, isSecureTextEntry, let current = text, !current.isEmpty {
+            text = ""
+            insertText(current)
+        }
+        return became
     }
 
     private func toggleReveal() {
-        // Re-set the text so switching back to secure entry doesn't wipe it on the next keystroke.
-        let current = text
+        let current = text ?? ""
         isSecureTextEntry.toggle()
-        text = nil
-        text = current
+        if isFirstResponder {
+            text = ""
+            insertText(current)
+        } else {
+            text = current
+        }
         updateRevealButton()
     }
 
