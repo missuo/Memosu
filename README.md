@@ -52,3 +52,7 @@ SIMCTL_CHILD_MEMOSU_DEBUG_HOST=https://memos.example.com \
 SIMCTL_CHILD_MEMOSU_DEBUG_TOKEN=memos_pat_... \
 xcrun simctl launch booted me.missuo.Memosu
 ```
+
+---
+
+Made with [AirBuild](https://air.build/?utm_source=made-with-airbuild&utm_medium=github).

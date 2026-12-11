@@ -43,6 +43,7 @@ final class SettingsViewController: UITableViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = L("Settings")
+        tableView.register(MadeWithAirBuildFooter.self, forHeaderFooterViewReuseIdentifier: MadeWithAirBuildFooter.reuseIdentifier)
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
@@ -53,6 +54,11 @@ final class SettingsViewController: UITableViewController {
     }
 
     @objc private func reload() { tableView.reloadData() }
+
+    override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+        guard Section(rawValue: section) == .signOut else { return nil }
+        return tableView.dequeueReusableHeaderFooterView(withIdentifier: MadeWithAirBuildFooter.reuseIdentifier)
+    }
 
     override func numberOfSections(in tableView: UITableView) -> Int { Section.allCases.count }
 

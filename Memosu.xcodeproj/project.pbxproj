@@ -11,6 +11,7 @@
 		0C33C77F211F43786FEA14DA /* MemosKit in Frameworks */ = {isa = PBXBuildFile; productRef = EF2C93BBFB7C068E8F507A5D /* MemosKit */; };
 		0E23A30BCBB5B698636B4252 /* CommonViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBBBE1CAD7A37FC92C65B4C2 /* CommonViews.swift */; };
 		17BB6E2D4E0934DC8CCB261C /* MainSplitViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AF638487E1E3DBB6EC59692 /* MainSplitViewController.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* MadeWithAirBuild.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5A60718293A4B5D /* MadeWithAirBuild.swift */; };
 		1AEA1CD3F5330FF658ABF717 /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBC0F7B5767097BDECC48AEA /* SettingsViewController.swift */; };
 		1DD2AFB7EC1C2D5B4045196C /* ResourcesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F805B2BABD21F4BCF39C9E3 /* ResourcesViewController.swift */; };
 		2106F0A0DAC790F4E9950761 /* MemoCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 229235462C41A5DE14757DEB /* MemoCell.swift */; };
@@ -56,6 +57,7 @@
 		B953A24B124DBBE34B565E9B /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		BF5978A2CDED8C5398EF9A98 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		C2F50B160FA4A18CAC0F0658 /* DebugLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLaunch.swift; sourceTree = "<group>"; };
+		B1C2D3E4F5A60718293A4B5D /* MadeWithAirBuild.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MadeWithAirBuild.swift; sourceTree = "<group>"; };
 		CBC0F7B5767097BDECC48AEA /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
 		DA8E76C124F62EDC7BE59324 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		DC1278B55EF77EBFCC1B7437 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
@@ -100,6 +102,7 @@
 		0DDDC3B6B23F21543193F0EB /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				B1C2D3E4F5A60718293A4B5D /* MadeWithAirBuild.swift */,
 				CBC0F7B5767097BDECC48AEA /* SettingsViewController.swift */,
 			);
 			path = Settings;
@@ -333,6 +336,7 @@
 				6E6C867D64DA2335C6951A48 /* MemoDetailViewController.swift in Sources */,
 				949CE96A2E2DF5D1A46B106D /* MemoListViewController.swift in Sources */,
 				1DD2AFB7EC1C2D5B4045196C /* ResourcesViewController.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* MadeWithAirBuild.swift in Sources */,
 				1AEA1CD3F5330FF658ABF717 /* SettingsViewController.swift in Sources */,
 				39044C19108DF4DE4BA0D19D /* SidebarViewController.swift in Sources */,
 				96B81C74D332A1E7BE1CD3D8 /* Theme.swift in Sources */,
@@ -430,7 +434,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -490,7 +494,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
