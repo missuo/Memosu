@@ -10,9 +10,9 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private let hostField = UITextField()
-    private let tokenField = UITextField()
+    private let tokenField = SecretField()
     private let usernameField = UITextField()
-    private let passwordField = UITextField()
+    private let passwordField = SecretField()
     private let tokenGroup = UIStackView()
     private let passwordGroup = UIStackView()
     private let hintLabel = UILabel()
@@ -37,6 +37,10 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
         }
 
         scroll.keyboardDismissMode = .interactive
+        // Tapping anywhere outside a field puts the keyboard away.
+        let tap = UITapGestureRecognizer(target: view, action: #selector(UIView.endEditing(_:)))
+        tap.cancelsTouchesInView = false
+        view.addGestureRecognizer(tap)
         scroll.alwaysBounceVertical = true
         view.addSubview(scroll)
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -145,7 +149,7 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.spellCheckingType = .no
-        field.clearButtonMode = .whileEditing
+        field.clearButtonMode = field is SecretField ? .never : .whileEditing
         field.font = Theme.font(.body)
         field.adjustsFontForContentSizeCategory = true
         field.translatesAutoresizingMaskIntoConstraints = false
@@ -243,5 +247,70 @@ final class LoginViewController: UIViewController, UITextFieldDelegate {
                 presentError(error, title: L("Couldn't sign in"))
             }
         }
+    }
+}
+
+/// A secret field (access token, password): hidden by default, with a button that pastes the
+/// clipboard over the whole field (a secret is pasted whole, trimmed) and one that shows or hides it.
+final class SecretField: UITextField {
+    private let revealButton = UIButton(type: .system)
+    private let pasteButton = UIButton(type: .system)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isSecureTextEntry = true
+
+        for button in [pasteButton, revealButton] {
+            var config = UIButton.Configuration.plain()
+            config.baseForegroundColor = Theme.secondaryText
+            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+            button.configuration = config
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.widthAnchor.constraint(equalToConstant: 36).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        }
+        pasteButton.configuration?.image = Icon.paste.image(22)
+        pasteButton.accessibilityLabel = L("Paste")
+        pasteButton.addAction(UIAction { [weak self] _ in self?.pasteClipboard() }, for: .touchUpInside)
+        revealButton.addAction(UIAction { [weak self] _ in self?.toggleReveal() }, for: .touchUpInside)
+        updateRevealButton()
+
+        let buttons = UIStackView(arrangedSubviews: [pasteButton, revealButton])
+        buttons.alignment = .center
+        rightView = buttons
+        rightViewMode = .always
+
+        updatePasteButton()
+        NotificationCenter.default.addObserver(self, selector: #selector(updatePasteButton),
+                                               name: UIPasteboard.changedNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(updatePasteButton),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// `hasStrings` doesn't read the clipboard, so it never triggers the paste prompt.
+    @objc private func updatePasteButton() {
+        pasteButton.isEnabled = UIPasteboard.general.hasStrings
+    }
+
+    private func pasteClipboard() {
+        guard let string = UIPasteboard.general.string else { return }
+        text = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        sendActions(for: .editingChanged)
+    }
+
+    private func toggleReveal() {
+        // Re-set the text so switching back to secure entry doesn't wipe it on the next keystroke.
+        let current = text
+        isSecureTextEntry.toggle()
+        text = nil
+        text = current
+        updateRevealButton()
+    }
+
+    private func updateRevealButton() {
+        revealButton.configuration?.image = (isSecureTextEntry ? Icon.eye : Icon.eyeOff).image(22)
+        revealButton.accessibilityLabel = isSecureTextEntry ? L("Show") : L("Hide")
     }
 }

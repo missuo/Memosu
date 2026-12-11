@@ -111,6 +111,8 @@ nonisolated enum Icon: String {
     case signOut = "sign_out"
     case chevronDown = "chevron_down"
     case eye
+    case eyeOff = "eye_off"
+    case paste = "clipboard_paste"
     case book
     case info
     case checkmark
