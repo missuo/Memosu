@@ -64,6 +64,8 @@ final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestur
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
             stack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
             stack.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
+            // Never wider than the screen, whatever a field's text wants (a pasted token is one long line).
+            stack.widthAnchor.constraint(lessThanOrEqualTo: scroll.frameLayoutGuide.widthAnchor, constant: -Theme.margin * 2 - 8),
             width,
         ])
 
@@ -144,10 +146,17 @@ final class LoginViewController: UIViewController, UITextFieldDelegate, UIGestur
 
         [hostField, tokenField, usernameField, passwordField].forEach { $0.delegate = self }
         updateMethod()
+        #if DEBUG
+        // Lets layout with a long token be checked without typing: MEMOSU_DEBUG_PREFILL_TOKEN=<text>.
+        if let text = ProcessInfo.processInfo.environment["MEMOSU_DEBUG_PREFILL_TOKEN"] { tokenField.text = text }
+        #endif
     }
 
     private func configure(_ field: UITextField, placeholder: String) {
         field.placeholder = placeholder
+        // Long text scrolls inside the field instead of widening the form.
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.spellCheckingType = .no
