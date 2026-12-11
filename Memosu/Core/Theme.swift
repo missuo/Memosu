@@ -224,12 +224,36 @@ extension UIView {
         max(min(width - Theme.margin * 2, Theme.readableWidth), 50)
     }
 
-    static func hairline() -> UIView {
-        let v = UIView()
-        v.backgroundColor = .separator
-        v.translatesAutoresizingMaskIntoConstraints = false
-        v.heightAnchor.constraint(equalToConstant: 1 / max(UITraitCollection.current.displayScale, 1)).isActive = true
-        return v
+    /// A one-pixel separator line that follows the display it is on (external displays, Duo screens).
+    static func hairline() -> UIView { HairlineView() }
+}
+
+/// One physical pixel tall at the current `traitCollection.displayScale`, updated when the scale changes.
+final class HairlineView: UIView {
+    private var height: NSLayoutConstraint!
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .separator
+        translatesAutoresizingMaskIntoConstraints = false
+        height = heightAnchor.constraint(equalToConstant: 1)
+        height.isActive = true
+        updateHeight()
+        registerForTraitChanges([UITraitDisplayScale.self]) { (view: HairlineView, _: UITraitCollection) in
+            view.updateHeight()
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateHeight()
+    }
+
+    private func updateHeight() {
+        let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : UITraitCollection.current.displayScale
+        height.constant = 1 / max(scale, 1)
     }
 }
 

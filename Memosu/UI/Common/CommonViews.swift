@@ -268,3 +268,101 @@ final class ChipButton: UIButton {
         configuration = config
     }
 }
+
+extension UITableView {
+    /// Reloads every row (so cells re-measure for a new width) while keeping the first visible row at the
+    /// same distance from the top of the visible area. Used after window resizes, sidebar show/hide and
+    /// fold/unfold, where the rows' heights change and a plain reload would make the list jump.
+    func reloadDataKeepingVisiblePosition() {
+        // Width changes usually arrive inside an animation (rotation, sidebar show/hide, live resize).
+        // Reconfiguring cells there animates `isHidden` on stack-view children, which can leave them in
+        // the wrong state, so the reload always runs without animation.
+        UIView.performWithoutAnimation { reloadKeepingPosition() }
+    }
+
+    /// Starts remembering which row the user scrolled to. By the time a new width reaches the view
+    /// controller UIKit has already re-laid the rows out (with stale heights), so the row at the top
+    /// *now* is not the one the user was reading; the last user-driven position is.
+    func trackScrollAnchor() {
+        guard objc_getAssociatedObject(self, &ScrollAnchorTracker.key) == nil else { return }
+        objc_setAssociatedObject(self, &ScrollAnchorTracker.key, ScrollAnchorTracker(self), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    fileprivate var scrollAnchorTracker: ScrollAnchorTracker? {
+        objc_getAssociatedObject(self, &ScrollAnchorTracker.key) as? ScrollAnchorTracker
+    }
+
+    /// The first row whose bottom is below the top of the visible area, and how far its top sits from
+    /// that edge. `nil` when the list is scrolled to the very top.
+    fileprivate func currentScrollAnchor() -> ScrollAnchor? {
+        let visibleTop = contentOffset.y + adjustedContentInset.top
+        guard visibleTop > 1,
+              let ip = (indexPathsForVisibleRows ?? []).sorted().first(where: { rectForRow(at: $0).maxY > visibleTop })
+        else { return nil }
+        return ScrollAnchor(indexPath: ip, offset: rectForRow(at: ip).minY - visibleTop)
+    }
+
+    private func reloadKeepingPosition() {
+        let anchor: ScrollAnchor? = if let tracker = scrollAnchorTracker { tracker.anchor } else { currentScrollAnchor() }
+        scrollAnchorTracker?.isRestoring = true
+        defer { scrollAnchorTracker?.isRestoring = false }
+        reloadData()
+        layoutIfNeeded()
+        guard let anchor, anchor.indexPath.section < numberOfSections,
+              anchor.indexPath.row < numberOfRows(inSection: anchor.indexPath.section) else {
+            if anchor == nil { setContentOffset(CGPoint(x: contentOffset.x, y: -adjustedContentInset.top), animated: false) }
+            return
+        }
+        // Rows above the anchor start out estimated; later passes correct for the ones measured by the first.
+        for _ in 0..<3 {
+            let minY = -adjustedContentInset.top
+            let maxY = max(minY, contentSize.height + adjustedContentInset.bottom - bounds.height)
+            let y = rectForRow(at: anchor.indexPath).minY - anchor.offset - adjustedContentInset.top
+            setContentOffset(CGPoint(x: contentOffset.x, y: min(max(y, minY), maxY)), animated: false)
+            layoutIfNeeded()
+        }
+    }
+}
+
+fileprivate struct ScrollAnchor {
+    var indexPath: IndexPath
+    var offset: CGFloat
+}
+
+/// Records the row at the top of a table whenever the user scrolls it (drag, fling, scroll-to-top).
+fileprivate final class ScrollAnchorTracker: NSObject {
+    nonisolated(unsafe) static var key: UInt8 = 0
+    var anchor: ScrollAnchor?
+    var isRestoring = false
+    private var observation: NSKeyValueObservation?
+
+    init(_ table: UITableView) {
+        super.init()
+        anchor = table.currentScrollAnchor()
+        observation = table.observe(\.contentOffset, options: [.new]) { [weak self] table, _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.isRestoring else { return }
+                // Only user-driven movement (or scroll-to-top) moves the anchor; layout passes don't.
+                if table.isTracking || table.isDragging || table.isDecelerating || table.contentOffset.y + table.adjustedContentInset.top <= 1 {
+                    self.anchor = table.currentScrollAnchor()
+                }
+            }
+        }
+    }
+}
+
+extension UIView {
+    /// Sets `isHidden` only when it changes. Setting the same value again on a stack view's arranged
+    /// subview (especially inside an animation) is counted by UIStackView and can leave it stuck.
+    func setHiddenIfNeeded(_ hidden: Bool) {
+        if isHidden != hidden { isHidden = hidden }
+    }
+}
+
+extension UITableView {
+    /// The width a cell's content view actually gets: the table width minus the side safe-area insets
+    /// (camera housing on the iPhone Duo's inner display, landscape iPhones), which content views avoid.
+    var cellContentWidth: CGFloat {
+        insetsContentViewsToSafeArea ? bounds.width - safeAreaInsets.left - safeAreaInsets.right : bounds.width
+    }
+}

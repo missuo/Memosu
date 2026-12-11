@@ -100,7 +100,7 @@ final class ImageViewerViewController: UIViewController, UIPageViewControllerDat
     private func share() {
         guard let current = pager.viewControllers?.first as? ZoomImageViewController, let image = current.image else { return }
         let vc = UIActivityViewController(activityItems: [image], applicationActivities: nil)
-        vc.popoverPresentationController?.sourceView = shareButton
+        vc.popoverPresentationController?.sourceItem = shareButton
         present(vc, animated: true)
     }
 
@@ -206,20 +206,45 @@ private final class ZoomImageViewController: UIViewController, UIScrollViewDeleg
         layoutImage()
     }
 
+    /// The scroll view size the image was last fitted to. Layout passes happen for many reasons (chrome
+    /// toggles, status bar, safe area); only a real size change refits the image.
+    private var fittedSize: CGSize = .zero
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        guard scroll.bounds.size != fittedSize else { return }
         layoutImage()
     }
 
+    /// Fits the image to the scroll view. If the user had zoomed in, keeps that zoom (clamped) and the
+    /// point they were looking at; otherwise shows the whole image.
     private func layoutImage() {
-        guard let image = imageView.image, view.bounds.width > 0 else { return }
+        let bounds = scroll.bounds.size
+        guard let image = imageView.image, image.size.width > 0, image.size.height > 0,
+              bounds.width > 0, bounds.height > 0 else { return }
+        fittedSize = bounds
+        let wasZoomed = isZoomed
+        let zoom = scroll.zoomScale
+        let content = scroll.contentSize
+        let focus = CGPoint(x: content.width > 0 ? (scroll.contentOffset.x + scroll.bounds.width / 2) / content.width : 0.5,
+                            y: content.height > 0 ? (scroll.contentOffset.y + scroll.bounds.height / 2) / content.height : 0.5)
+
         scroll.zoomScale = 1
-        let bounds = view.bounds.size
         let scale = min(bounds.width / image.size.width, bounds.height / image.size.height)
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         imageView.frame = CGRect(origin: .zero, size: size)
         scroll.contentSize = size
+
+        guard wasZoomed else {
+            centerImage()
+            return
+        }
+        scroll.zoomScale = min(max(zoom, scroll.minimumZoomScale), scroll.maximumZoomScale)
         centerImage()
+        let c = scroll.contentSize, inset = scroll.contentInset
+        let x = min(max(focus.x * c.width - bounds.width / 2, -inset.left), max(c.width - bounds.width + inset.right, -inset.left))
+        let y = min(max(focus.y * c.height - bounds.height / 2, -inset.top), max(c.height - bounds.height + inset.bottom, -inset.top))
+        scroll.contentOffset = CGPoint(x: x, y: y)
     }
 
     private func centerImage() {

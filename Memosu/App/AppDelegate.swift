@@ -12,6 +12,32 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
     }
+
+    // MARK: Main menu (hardware keyboard)
+
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .main else { return }
+        // ⌘N works wherever focus is: sidebar, timeline or a memo. MainSplitViewController handles it.
+        let newMemo = UIKeyCommand(title: L("New Memo"), image: Icon.compose.image(),
+                                   action: #selector(MainSplitViewController.newMemo(_:)), input: "n", modifierFlags: .command)
+        builder.insertChild(UIMenu(options: .displayInline, children: [newMemo]), atStartOfMenu: .file)
+    }
+
+    /// Fallback when the responder chain doesn't pass through the split view (e.g. nothing is focused).
+    @objc func newMemo(_ sender: Any?) {
+        mainSplit?.newMemo(sender)
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(newMemo(_:)) { return mainSplit?.canCompose ?? false }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    private var mainSplit: MainSplitViewController? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+        return windows.lazy.compactMap { $0.rootViewController?.children.last as? MainSplitViewController }.first
+    }
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {

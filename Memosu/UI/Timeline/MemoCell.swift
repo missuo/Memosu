@@ -28,6 +28,8 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
 
     /// The text column; also the target for context-menu previews.
     let column = UIView()
+    /// Where a popover about this memo (Share) should point: the More button, or the text column without one.
+    var popoverAnchor: UIView { moreButton.isHidden ? column : moreButton }
     private let stack = UIStackView()
     private let header = UIStackView()
     private let avatar = AvatarView()
@@ -156,10 +158,10 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
     func configure(memo: Memo, width: CGFloat, showCreator: Bool, collapse: Bool, timeStyle: TimeStyle, isLast: Bool = false) {
         self.memo = memo
         let contentWidth = UIView.columnWidth(in: width)
-        divider.isHidden = isLast
+        divider.setHiddenIfNeeded(isLast)
 
-        avatar.isHidden = !showCreator
-        nameLabel.isHidden = !showCreator
+        avatar.setHiddenIfNeeded(!showCreator)
+        nameLabel.setHiddenIfNeeded(!showCreator)
         if showCreator {
             let fallback = memo.creator.components(separatedBy: "/").last ?? ""
             let user = AppState.shared.cachedUser(memo.creator)
@@ -178,18 +180,18 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         case .time: Formatters.time.string(from: memo.displayDate)
         case .compact: Formatters.compact(memo.displayDate)
         }
-        pinIcon.isHidden = !memo.pinned
+        pinIcon.setHiddenIfNeeded(!memo.pinned)
         pinIcon.accessibilityLabel = L("Pinned")
         // Private is the norm; only mark entries that others can see.
-        visibilityIcon.isHidden = memo.visibility == .private || memo.visibility == .unspecified
+        visibilityIcon.setHiddenIfNeeded(memo.visibility == .private || memo.visibility == .unspecified)
         visibilityIcon.image = memo.visibility.icon.image(14)
         visibilityIcon.accessibilityLabel = memo.visibility.title
         moreButton.menu = delegate?.memoCellMenu(for: memo)
-        moreButton.isHidden = moreButton.menu == nil
+        moreButton.setHiddenIfNeeded(moreButton.menu == nil)
 
         let rendered = MarkdownRenderer.render(memo.content)
         textView.attributedText = rendered
-        textView.isHidden = memo.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        textView.setHiddenIfNeeded(memo.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         var truncated = false
         if collapse {
             let lineHeight = Theme.bodyFont.lineHeight * 1.3
@@ -199,16 +201,16 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         }
         textView.textContainer.maximumNumberOfLines = truncated ? Self.collapsedLines : 0
         textView.invalidateIntrinsicContentSize()
-        expandButton.isHidden = !truncated
+        expandButton.setHiddenIfNeeded(!truncated)
 
         let client = AppState.shared.client
         let urls = memo.imageAttachments.compactMap { client?.fileURL(for: $0, thumbnail: true) }
-        imageGrid.isHidden = urls.isEmpty
+        imageGrid.setHiddenIfNeeded(urls.isEmpty)
         imageGrid.configure(urls: urls, width: contentWidth)
 
         filesStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for file in memo.fileAttachments { filesStack.addArrangedSubview(fileRow(file)) }
-        filesStack.isHidden = memo.fileAttachments.isEmpty
+        filesStack.setHiddenIfNeeded(memo.fileAttachments.isEmpty)
 
         reactionsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let me = AccountStore.shared.current?.userName
@@ -223,7 +225,7 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
             }, for: .touchUpInside)
             reactionsStack.addArrangedSubview(chip)
         }
-        reactionsStack.isHidden = order.isEmpty
+        reactionsStack.setHiddenIfNeeded(order.isEmpty)
         if memo.commentCount > 0 {
             let icon = NSTextAttachment(image: Icon.comment.image(15).withTintColor(Theme.secondaryText, renderingMode: .alwaysOriginal))
             icon.bounds = CGRect(x: 0, y: -3, width: 15, height: 15)
@@ -234,8 +236,8 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         } else {
             commentLabel.attributedText = nil
         }
-        commentLabel.isHidden = memo.commentCount == 0
-        footer.isHidden = memo.reactions.isEmpty && memo.commentCount == 0
+        commentLabel.setHiddenIfNeeded(memo.commentCount == 0)
+        footer.setHiddenIfNeeded(memo.reactions.isEmpty && memo.commentCount == 0)
     }
 
     private func fileRow(_ file: Attachment) -> UIView {

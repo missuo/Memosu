@@ -33,7 +33,7 @@ enum DebugLaunch {
             : split.viewController(for: .secondary) as? UINavigationController
         switch screen {
         case "compose":
-            root.present(UINavigationController(rootViewController: ComposeViewController(mode: .create(initialText: nil))), animated: false)
+            root.present(ComposeViewController.wrapped(mode: .create(initialText: nil)), animated: false)
         case "settings":
             root.present(UINavigationController(rootViewController: SettingsViewController()), animated: false)
         case "resources":

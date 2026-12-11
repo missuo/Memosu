@@ -77,6 +77,7 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
         tableView.register(DayHeaderView.self, forHeaderFooterViewReuseIdentifier: DayHeaderView.reuseID)
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.trackScrollAnchor()
         tableView.prefetchDataSource = self
         tableView.register(MemoCell.self, forCellReuseIdentifier: MemoCell.reuseID)
         tableView.estimatedRowHeight = 140
@@ -98,6 +99,7 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
         }
 
         if source.allowsCompose { setupCompose() }
+        actions.anchor = { [weak self] memo in self?.popoverAnchor(for: memo) }
 
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(memoChanged(_:)), name: .memoDidChange, object: nil)
@@ -113,10 +115,16 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     /// iOS 26+: Notes-style bottom toolbar (search field + compose). Earlier: a floating button.
+    /// ⌘N comes from the main menu (AppDelegate.buildMenu → MainSplitViewController.newMemo).
     private func setupCompose() {
-        addKeyCommand(UIKeyCommand(title: L("New Memo"), action: #selector(compose), input: "n", modifierFlags: .command))
         if #available(iOS 26, *) {
             if navigationItem.searchController != nil {
+                // Integrated, not the default automatic: automatic resolves to the integrated field on
+                // regular widths but to the stacked bar under the large title on compact iPad widths, and
+                // after a regular → compact resize that stacked bar comes back collapsed (scrolled away),
+                // so no search field is visible. Integrated stays a visible field at every width: the
+                // navigation bar on iPad, the bottom toolbar next to compose on iPhone.
+                navigationItem.preferredSearchBarPlacement = .integrated
                 navigationItem.searchBarPlacementAllowsToolbarIntegration = true
             }
             tableView.contentInset.bottom = 12
@@ -124,6 +132,9 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
             // Folding/unfolding (iPhone Duo) or iPad multitasking changes the width class live.
             registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (vc: MemoListViewController, _: UITraitCollection) in
                 vc.updateComposePlacement()
+                // On fold/unfold this page may be moving between the split view's columns; check again
+                // once it has landed in its new navigation controller.
+                DispatchQueue.main.async { [weak vc] in vc?.updateComposePlacement(animated: false) }
             }
             return
         }
@@ -148,31 +159,39 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
         source.allowsCompose && usesToolbarCompose && traitCollection.horizontalSizeClass != .regular
     }
 
-    @available(iOS 26, *)
-    private func updateComposePlacement() {
-        if traitCollection.horizontalSizeClass == .regular {
-            toolbarItems = nil
-            navigationItem.rightBarButtonItem = composeBarItem
-        } else {
-            navigationItem.rightBarButtonItem = nil
-            var items: [UIBarButtonItem] = []
-            if navigationItem.searchController != nil {
-                items.append(navigationItem.searchBarPlacementBarButtonItem)
-                items.append(.fixedSpace(0))
+    /// Puts compose where the current width wants it (navigation bar when regular, bottom toolbar next to
+    /// the search field when compact) and shows or hides the toolbar to match. Called on appearance, on
+    /// width-class changes and by the split view after it collapses or expands.
+    func updateComposePlacement(animated: Bool = true) {
+        if #available(iOS 26, *), source.allowsCompose {
+            if traitCollection.horizontalSizeClass == .regular {
+                toolbarItems = nil
+                if navigationItem.rightBarButtonItem !== composeBarItem { navigationItem.rightBarButtonItem = composeBarItem }
             } else {
-                items.append(.flexibleSpace())
+                navigationItem.rightBarButtonItem = nil
+                var items: [UIBarButtonItem] = []
+                if navigationItem.searchController != nil {
+                    items.append(navigationItem.searchBarPlacementBarButtonItem)
+                    items.append(.fixedSpace(0))
+                } else {
+                    items.append(.flexibleSpace())
+                }
+                items.append(composeBarItem)
+                setToolbarItems(items, animated: false)
             }
-            items.append(composeBarItem)
-            toolbarItems = items
         }
-        if isViewLoaded, view.window != nil {
-            navigationController?.setToolbarHidden(!showsBottomToolbar, animated: true)
+        // Only the page on top of its stack owns the toolbar.
+        guard isViewLoaded, view.window != nil, let nav = navigationController, nav.topViewController === self else { return }
+        if nav.isToolbarHidden == showsBottomToolbar {
+            nav.setToolbarHidden(!showsBottomToolbar, animated: animated)
         }
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        navigationController?.setToolbarHidden(!showsBottomToolbar, animated: animated)
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        // Traits are final here (unlike viewWillAppear), so a page that was folded into the collapsed
+        // stack gets its bottom toolbar back.
+        updateComposePlacement(animated: animated)
     }
 
     private func setupComposeButton() {
@@ -368,8 +387,7 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
     @objc private func compose() {
         var initial: String?
         if case let .tag(t) = source { initial = "#\(t) " }
-        let vc = ComposeViewController(mode: .create(initialText: initial))
-        present(UINavigationController(rootViewController: vc), animated: true)
+        present(ComposeViewController.wrapped(mode: .create(initialText: initial)), animated: true)
     }
 
     func updateSearchResults(for searchController: UISearchController) {
@@ -416,7 +434,7 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
         let cell = tableView.dequeueReusableCell(withIdentifier: MemoCell.reuseID, for: indexPath) as! MemoCell
         cell.delegate = self
         let section = sections[indexPath.section]
-        cell.configure(memo: section.memos[indexPath.row], width: tableView.bounds.width, showCreator: source.showsCreator,
+        cell.configure(memo: section.memos[indexPath.row], width: tableView.cellContentWidth, showCreator: source.showsCreator,
                        collapse: true, timeStyle: .compact,
                        isLast: indexPath.row == section.memos.count - 1)
         return cell
@@ -486,9 +504,23 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
         return UISwipeActionsConfiguration(actions: [pin])
     }
 
-    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
-        super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.tableView.reloadData() }
+    /// Cells size images and decide truncation from the table's width, so any width change (rotation,
+    /// Stage Manager or Split View resizing, sidebar show/hide, Duo fold/unfold) re-measures the rows,
+    /// keeping the memo at the top of the screen where it was.
+    private var lastLayoutWidth: CGFloat = 0
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let width = tableView.cellContentWidth
+        guard width > 0, abs(width - lastLayoutWidth) > 0.5 else { return }
+        let isFirstLayout = lastLayoutWidth == 0
+        lastLayoutWidth = width
+        if !isFirstLayout, !sections.isEmpty { tableView.reloadDataKeepingVisiblePosition() }
+    }
+
+    private func popoverAnchor(for memo: Memo) -> (any UIPopoverPresentationControllerSourceItem)? {
+        guard let ip = indexPath(of: memo.name), let cell = tableView.cellForRow(at: ip) as? MemoCell else { return nil }
+        return cell.popoverAnchor
     }
 
     // MARK: MemoCellDelegate

@@ -16,6 +16,7 @@
 		2106F0A0DAC790F4E9950761 /* MemoCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 229235462C41A5DE14757DEB /* MemoCell.swift */; };
 		39044C19108DF4DE4BA0D19D /* SidebarViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A977573AE4830A1A2DF48E73 /* SidebarViewController.swift */; };
 		3A27651C3C0A107221F8C655 /* ImageViewerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFE3A3DBBFEC930E506287D5 /* ImageViewerViewController.swift */; };
+		457D8AB0DC305EB445745402 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2B541D2F1CAD109E4451E305 /* PrivacyInfo.xcprivacy */; };
 		64B3E96B47055DB72355A747 /* FluentIcons-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 61683CA8410D00D1F9F0C439 /* FluentIcons-LICENSE.txt */; };
 		6E6C867D64DA2335C6951A48 /* MemoDetailViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C56D96EA4F2680449F3D77F /* MemoDetailViewController.swift */; };
 		765C5186BA19095A0FE9870D /* DebugLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F50B160FA4A18CAC0F0658 /* DebugLaunch.swift */; };
@@ -37,6 +38,7 @@
 		08B4AF8C29DFF2B4946FFC47 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		1EEC754C8897E1A968CB85F3 /* MarkdownRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownRenderer.swift; sourceTree = "<group>"; };
 		229235462C41A5DE14757DEB /* MemoCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoCell.swift; sourceTree = "<group>"; };
+		2B541D2F1CAD109E4451E305 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3AF638487E1E3DBB6EC59692 /* MainSplitViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainSplitViewController.swift; sourceTree = "<group>"; };
 		3C56D96EA4F2680449F3D77F /* MemoDetailViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoDetailViewController.swift; sourceTree = "<group>"; };
 		5693FF7C70B2604EA570BFA1 /* ImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageLoader.swift; sourceTree = "<group>"; };
@@ -230,6 +232,7 @@
 				61683CA8410D00D1F9F0C439 /* FluentIcons-LICENSE.txt */,
 				DC1278B55EF77EBFCC1B7437 /* InfoPlist.xcstrings */,
 				BF5978A2CDED8C5398EF9A98 /* Localizable.xcstrings */,
+				2B541D2F1CAD109E4451E305 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -303,6 +306,7 @@
 				64B3E96B47055DB72355A747 /* FluentIcons-LICENSE.txt in Resources */,
 				B3DCD2FC2D43BCFF416DD148 /* InfoPlist.xcstrings in Resources */,
 				F3CCE261269F8AFFA3FB3E7C /* Localizable.xcstrings in Resources */,
+				457D8AB0DC305EB445745402 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

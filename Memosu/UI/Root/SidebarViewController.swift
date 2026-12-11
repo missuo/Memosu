@@ -39,6 +39,8 @@ final class SidebarViewController: UIViewController, UICollectionViewDelegate {
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, Row>!
     private var selected: Item = .memos
+    /// The last item the user picked (the timeline until they pick another).
+    var selectedItem: Item { selected }
 
     override func viewDidLoad() {
         super.viewDidLoad()

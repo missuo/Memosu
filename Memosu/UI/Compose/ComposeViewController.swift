@@ -40,11 +40,26 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
     private var isSaving = false
     private let originalContent: String
     private let originalAttachmentNames: [String]
+    /// Only the plain new-memo composer reads and writes the saved draft; prefilled (tag) and edit
+    /// composers never touch it, so they can't clobber what the user left in the home composer.
+    private let usesDraft: Bool
+    /// Cleared once the draft has been settled (saved, discarded or posted) so a late autosave can't revive it.
+    private var draftIsLive: Bool
+    private var draftSaveTask: Task<Void, Never>?
+
+    /// The composer in its navigation controller, presented as a form sheet (a centered card on iPad and
+    /// the unfolded Duo, a sheet on compact widths). Always present it through this.
+    static func wrapped(mode: Mode) -> UINavigationController {
+        let nav = UINavigationController(rootViewController: ComposeViewController(mode: mode))
+        nav.modalPresentationStyle = .formSheet
+        return nav
+    }
 
     init(mode: Mode) {
         self.mode = mode
         switch mode {
         case let .create(initial):
+            usesDraft = initial == nil
             visibility = Preferences.defaultVisibility
             originalContent = ""
             originalAttachmentNames = []
@@ -55,9 +70,10 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
             originalAttachmentNames = memo.attachments.map(\.name)
             attachments = memo.attachments.map { .existing($0) }
             textView.text = memo.content
+            usesDraft = false
         }
+        draftIsLive = usesDraft
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .formSheet
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -116,15 +132,15 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
         attachmentsHeight = attachmentsScroll.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
             textView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            textView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            textView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            textView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            textView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             textView.bottomAnchor.constraint(equalTo: attachmentsScroll.topAnchor),
-            attachmentsScroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            attachmentsScroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            attachmentsScroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            attachmentsScroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             attachmentsScroll.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
             attachmentsHeight,
-            bottomBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            bottomBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bottomBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            bottomBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             bottomBar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
         view.keyboardLayoutGuide.followsUndockedKeyboard = true
@@ -132,7 +148,44 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
         reloadAttachments()
         updateState()
 
-        addKeyCommand(UIKeyCommand(title: L("Save"), action: #selector(save), input: "\r", modifierFlags: .command))
+        let saveCommand = UIKeyCommand(title: L("Save"), action: #selector(save), input: "\r", modifierFlags: .command)
+        saveCommand.wantsPriorityOverSystemBehavior = true
+        addKeyCommand(saveCommand)
+
+        if usesDraft {
+            // Keep the draft on disk whenever the app may be suspended or killed.
+            let nc = NotificationCenter.default
+            nc.addObserver(self, selector: #selector(persistDraftNow), name: UIScene.didEnterBackgroundNotification, object: nil)
+            nc.addObserver(self, selector: #selector(persistDraftNow), name: UIScene.willDeactivateNotification, object: nil)
+        }
+    }
+
+    // MARK: Draft
+
+    private func scheduleDraftSave() {
+        guard draftIsLive else { return }
+        draftSaveTask?.cancel()
+        draftSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.persistDraftNow()
+        }
+    }
+
+    @objc private func persistDraftNow() {
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        guard draftIsLive, !isSaving else { return }
+        Preferences.draft = textView.text
+    }
+
+    /// Settles the draft for good: stores `text` (or clears it) and stops autosaving.
+    private func finishDraft(keeping text: String?) {
+        draftSaveTask?.cancel()
+        draftSaveTask = nil
+        guard usesDraft else { return }
+        draftIsLive = false
+        Preferences.draft = text
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -162,8 +215,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
     }
 
     private func setupBottomBar() {
-        let line = UIView()
-        line.backgroundColor = .separator
+        let line = UIView.hairline()
         bottomBar.backgroundColor = .systemBackground
 
         var attachItems: [UIMenuElement] = [
@@ -209,7 +261,6 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
             line.topAnchor.constraint(equalTo: bottomBar.topAnchor),
             line.leadingAnchor.constraint(equalTo: bottomBar.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: bottomBar.trailingAnchor),
-            line.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
             row.topAnchor.constraint(equalTo: bottomBar.topAnchor, constant: 6),
             row.bottomAnchor.constraint(equalTo: bottomBar.bottomAnchor, constant: -6),
             row.leadingAnchor.constraint(equalTo: bottomBar.safeAreaLayoutGuide.leadingAnchor, constant: 8),
@@ -368,6 +419,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
 
     func textViewDidChange(_ textView: UITextView) {
         updateState()
+        scheduleDraftSave()
     }
 
     private var hasChanges: Bool {
@@ -535,6 +587,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
 
     @objc private func save() {
         guard canSave, let client = AppState.shared.client else { return }
+        persistDraftNow() // survives a crash or kill while uploading
         isSaving = true
         updateState()
         textView.isEditable = false
@@ -558,7 +611,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
                 switch mode {
                 case .create:
                     memo = try await client.createMemo(NewMemo(content: content, visibility: visibility, attachments: names))
-                    Preferences.draft = nil
+                    finishDraft(keeping: nil)
                 case let .edit(original):
                     var update = MemoUpdate()
                     if content != original.content { update.content = content }
@@ -574,6 +627,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
                 textView.isEditable = true
                 saveButton.configuration?.showsActivityIndicator = false
                 updateState()
+                textView.becomeFirstResponder()
                 presentError(error, title: L("Couldn't save the memo"))
             }
         }
@@ -581,24 +635,25 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
 
     private func cancel() {
         guard hasChanges, !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty else {
-            if !isEditingExisting { Preferences.draft = nil }
+            finishDraft(keeping: nil)
             dismiss(animated: true)
             return
         }
         let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        if !isEditingExisting {
+        if usesDraft {
             sheet.addAction(UIAlertAction(title: L("Save Draft"), style: .default) { [weak self] _ in
-                Preferences.draft = self?.textView.text
-                self?.dismiss(animated: true)
+                guard let self else { return }
+                finishDraft(keeping: textView.text)
+                dismiss(animated: true)
             })
         }
         sheet.addAction(UIAlertAction(title: L("Discard Changes"), style: .destructive) { [weak self] _ in
             guard let self else { return }
-            if !isEditingExisting { Preferences.draft = nil }
+            finishDraft(keeping: nil)
             dismiss(animated: true)
         })
         sheet.addAction(UIAlertAction(title: L("Keep Editing"), style: .cancel))
-        sheet.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
+        sheet.popoverPresentationController?.sourceItem = navigationItem.leftBarButtonItem
         present(sheet, animated: true)
     }
 

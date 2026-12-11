@@ -8,6 +8,10 @@ final class MemoActions: NSObject, QLPreviewControllerDataSource {
     weak var host: UIViewController?
     private var previewURL: URL?
 
+    /// Where popovers for a memo (Share) point on iPad: its cell's More button, or the navigation bar item.
+    /// Falls back to the host view's center when nothing better is on screen.
+    var anchor: ((Memo) -> (any UIPopoverPresentationControllerSourceItem)?)?
+
     init(host: UIViewController) {
         self.host = host
     }
@@ -175,15 +179,19 @@ final class MemoActions: NSObject, QLPreviewControllerDataSource {
     }
 
     func edit(_ memo: Memo) {
-        let compose = ComposeViewController(mode: .edit(memo))
-        host?.present(UINavigationController(rootViewController: compose), animated: true)
+        host?.present(ComposeViewController.wrapped(mode: .edit(memo)), animated: true)
     }
 
     func share(_ memo: Memo) {
         let vc = UIActivityViewController(activityItems: [memo.content], applicationActivities: nil)
-        if let pop = vc.popoverPresentationController, let view = host?.view {
-            pop.sourceView = view
-            pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        if let pop = vc.popoverPresentationController {
+            if let item = anchor?(memo) {
+                pop.sourceItem = item
+            } else if let view = host?.view {
+                pop.sourceView = view
+                pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+                pop.permittedArrowDirections = []
+            }
         }
         host?.present(vc, animated: true)
     }

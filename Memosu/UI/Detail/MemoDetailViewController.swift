@@ -36,6 +36,7 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
         tableView.separatorStyle = .none
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.trackScrollAnchor()
         tableView.register(MemoCell.self, forCellReuseIdentifier: MemoCell.reuseID)
         tableView.estimatedRowHeight = 160
         tableView.rowHeight = UITableView.automaticDimension
@@ -55,6 +56,7 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
         ])
 
         updateMenu()
+        actions.anchor = { [weak self] target in self?.popoverAnchor(for: target) }
 
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(memoChanged(_:)), name: .memoDidChange, object: nil)
@@ -65,6 +67,13 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
 
     private func updateTitle() {
         title = nil // the entry shows its own date and time
+    }
+
+    private func popoverAnchor(for target: Memo) -> (any UIPopoverPresentationControllerSourceItem)? {
+        if target.name == memo.name { return navigationItem.rightBarButtonItem }
+        guard let row = comments.firstIndex(where: { $0.name == target.name }),
+              let cell = tableView.cellForRow(at: IndexPath(row: row, section: 1)) as? MemoCell else { return nil }
+        return cell.popoverAnchor
     }
 
     private func updateMenu() {
@@ -85,8 +94,7 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
             blur.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             blur.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        let line = UIView()
-        line.backgroundColor = .separator
+        let line = UIView.hairline()
         inputBar.addSubview(line)
         line.translatesAutoresizingMaskIntoConstraints = false
 
@@ -114,13 +122,12 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
         inputBar.addSubview(sendButton)
         [inputBar, field, sendButton].forEach { $0.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            inputBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            inputBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            inputBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            inputBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             inputBar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
             line.topAnchor.constraint(equalTo: inputBar.topAnchor),
             line.leadingAnchor.constraint(equalTo: inputBar.leadingAnchor),
             line.trailingAnchor.constraint(equalTo: inputBar.trailingAnchor),
-            line.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
 
             field.topAnchor.constraint(equalTo: inputBar.topAnchor, constant: 8),
             field.bottomAnchor.constraint(equalTo: inputBar.bottomAnchor, constant: -8),
@@ -224,10 +231,10 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
         cell.delegate = self
         if indexPath.section == 0 {
             let showCreator = memo.creator != AccountStore.shared.current?.userName
-            cell.configure(memo: memo, width: tableView.bounds.width, showCreator: showCreator, collapse: false,
+            cell.configure(memo: memo, width: tableView.cellContentWidth, showCreator: showCreator, collapse: false,
                            timeStyle: .compact, isLast: true)
         } else {
-            cell.configure(memo: comments[indexPath.row], width: tableView.bounds.width, showCreator: true, collapse: false,
+            cell.configure(memo: comments[indexPath.row], width: tableView.cellContentWidth, showCreator: true, collapse: false,
                            timeStyle: .compact, isLast: indexPath.row == comments.count - 1)
         }
         return cell
@@ -271,9 +278,17 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
         }
     }
 
-    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
-        super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.tableView.reloadData() }
+    /// Cells size images and text for the table's width, so any width change (rotation, Stage Manager or
+    /// Split View resizing, sidebar show/hide, Duo fold/unfold) re-measures the rows in place.
+    private var lastLayoutWidth: CGFloat = 0
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let width = tableView.cellContentWidth
+        guard width > 0, abs(width - lastLayoutWidth) > 0.5 else { return }
+        let isFirstLayout = lastLayoutWidth == 0
+        lastLayoutWidth = width
+        if !isFirstLayout { tableView.reloadDataKeepingVisiblePosition() }
     }
 
     // MARK: MemoCellDelegate
