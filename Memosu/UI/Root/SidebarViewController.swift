@@ -188,9 +188,9 @@ private final class ProfileCell: UICollectionViewListCell {
             return max(Calendar.current.dateComponents([.day], from: created, to: Date()).day ?? 0, 0) + 1
         }()
         let values = [
-            (stats.map { "\($0.totalMemoCount)" } ?? "–", L("memos")),
-            (stats.map { "\($0.tagCounts.count)" } ?? "–", L("tags")),
-            (user?.createTime != nil ? "\(days)" : "–", L("days")),
+            (stats.map { "\($0.totalMemoCount)" } ?? "–", L(stats?.totalMemoCount == 1 ? "memo" : "memos")),
+            (stats.map { "\($0.tagCounts.count)" } ?? "–", L(stats?.tagCounts.count == 1 ? "tag" : "tags")),
+            (user?.createTime != nil ? "\(days)" : "–", L(days == 1 ? "day" : "days")),
         ]
         for (i, view) in statsStack.arrangedSubviews.enumerated() {
             guard let s = view as? UIStackView, let v = s.arrangedSubviews[0] as? UILabel, let l = s.arrangedSubviews[1] as? UILabel else { continue }

@@ -8,8 +8,23 @@ import UIKit
 /// - `MEMOSU_DEBUG_HOST` + `MEMOSU_DEBUG_TOKEN`: sign in without the login UI.
 /// - `MEMOSU_DEBUG_SCREEN`: open `compose`, `detail`, `settings`, `resources`, `explore`, `archived` or `sidebar`.
 /// - `MEMOSU_DEBUG_RESET=1`: remove all accounts first.
+/// - `MEMOSU_DEBUG_COMPOSE_TEXT`: text the `compose` screen starts with.
+/// - `MEMOSU_DEBUG_LANG`: `zh-Hans`, `en`, … saves the app language; it applies from the next launch,
+///   so launch twice. `MEMOSU_DEBUG_LANG=system` goes back to the device language.
 enum DebugLaunch {
     static let env = ProcessInfo.processInfo.environment
+
+    static func applyLanguage() {
+        guard let lang = env["MEMOSU_DEBUG_LANG"] else { return }
+        let defaults = UserDefaults.standard
+        if lang == "system" {
+            defaults.removeObject(forKey: "AppleLanguages")
+            defaults.removeObject(forKey: "AppleLocale")
+        } else {
+            defaults.set([lang], forKey: "AppleLanguages")
+            defaults.set(lang.hasPrefix("zh") ? "zh_CN" : lang.replacingOccurrences(of: "-", with: "_"), forKey: "AppleLocale")
+        }
+    }
 
     static func run() async {
         if env["MEMOSU_DEBUG_RESET"] == "1" {
@@ -33,7 +48,7 @@ enum DebugLaunch {
             : split.viewController(for: .secondary) as? UINavigationController
         switch screen {
         case "compose":
-            root.present(ComposeViewController.wrapped(mode: .create(initialText: nil)), animated: false)
+            root.present(ComposeViewController.wrapped(mode: .create(initialText: env["MEMOSU_DEBUG_COMPOSE_TEXT"])), animated: false)
         case "settings":
             root.present(UINavigationController(rootViewController: SettingsViewController()), animated: false)
         case "resources":
