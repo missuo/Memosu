@@ -73,6 +73,8 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
 
     private let stack = UIStackView()
     private let header = UIStackView()
+    private let authorStack = UIStackView()
+    private let metaRow = UIStackView()
     private let avatar = AvatarView()
     private let nameLabel = UILabel()
     private let timeLabel = UILabel()
@@ -137,16 +139,20 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         stackTrailing = stack.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -insets.right)
         NSLayoutConstraint.activate([stackTop, stackLeading, stackBottom, stackTrailing])
 
-        // Header: [avatar name] time · pin · visibility ……… more
+        // Header:
+        // - With creator (Explore / comments): [avatar] [name / time · pin · visibility] [more]
+        // - Without creator (Home / Archive):  [time · pin · visibility]                 [more]
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        avatar.widthAnchor.constraint(equalToConstant: 22).isActive = true
-        avatar.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        avatar.widthAnchor.constraint(equalToConstant: 32).isActive = true
+        avatar.heightAnchor.constraint(equalToConstant: 32).isActive = true
         nameLabel.font = Theme.font(.subheadline, weight: .semibold)
-        nameLabel.setContentHuggingPriority(.required, for: .horizontal)
+        nameLabel.textColor = .label
+        nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         timeLabel.font = Theme.tabular(.footnote, weight: .medium)
         timeLabel.textColor = Theme.secondaryText
         timeLabel.setContentHuggingPriority(.required, for: .horizontal)
+        timeLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
 
         var pinConfig = UIButton.Configuration.filled()
         pinConfig.cornerStyle = .capsule
@@ -175,15 +181,25 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.accessibilityLabel = L("More")
         moreButton.setContentHuggingPriority(.required, for: .horizontal)
+        moreButton.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        let spacer = UIView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let metaSpacer = UIView()
+        metaSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        metaRow.axis = .horizontal
+        metaRow.alignment = .center
+        metaRow.spacing = 6
+        [timeLabel, pinBadge, visibilityIcon, metaSpacer].forEach(metaRow.addArrangedSubview)
+
+        authorStack.axis = .vertical
+        authorStack.alignment = .fill
+        authorStack.spacing = 2
+        authorStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        [nameLabel, metaRow].forEach(authorStack.addArrangedSubview)
+
         header.axis = .horizontal
         header.alignment = .center
-        header.spacing = 6
-        [avatar, nameLabel, timeLabel, pinBadge, visibilityIcon, spacer, moreButton].forEach(header.addArrangedSubview)
-        header.setCustomSpacing(8, after: avatar)
-        header.setCustomSpacing(8, after: nameLabel)
+        header.spacing = 10
+        [avatar, authorStack, moreButton].forEach(header.addArrangedSubview)
         stack.addArrangedSubview(header)
         stack.setCustomSpacing(8, after: header)
 
@@ -290,6 +306,8 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
 
         avatar.setHiddenIfNeeded(!showCreator)
         nameLabel.setHiddenIfNeeded(!showCreator)
+        timeLabel.font = showCreator ? Theme.tabular(.caption1) : Theme.tabular(.footnote, weight: .medium)
+        stack.setCustomSpacing(showCreator ? 10 : 8, after: header)
         if showCreator {
             let fallback = memo.creator.components(separatedBy: "/").last ?? ""
             let user = AppState.shared.cachedUser(memo.creator)
