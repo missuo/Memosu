@@ -38,6 +38,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
     private var visibility: Visibility
     private var attachments: [PendingAttachment] = []
     private var isSaving = false
+    private let initialText: String
     private let originalContent: String
     private let originalAttachmentNames: [String]
     /// Only the plain new-memo composer reads and writes the saved draft; prefilled (tag) and edit
@@ -63,13 +64,13 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
             visibility = Preferences.defaultVisibility
             originalContent = ""
             originalAttachmentNames = []
-            textView.text = initial ?? Preferences.draft ?? ""
+            initialText = initial ?? Preferences.draft ?? ""
         case let .edit(memo):
             visibility = memo.visibility == .unspecified ? .private : memo.visibility
             originalContent = memo.content
             originalAttachmentNames = memo.attachments.map(\.name)
             attachments = memo.attachments.map { .existing($0) }
-            textView.text = memo.content
+            initialText = memo.content
             usesDraft = false
         }
         draftIsLive = usesDraft
@@ -90,7 +91,14 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
             sheet.prefersGrabberVisible = false
         }
 
-        textView.font = Theme.font(.body)
+        let editorFont = Theme.font(.body)
+        textView.font = editorFont
+        textView.textColor = .label
+        textView.adjustsFontForContentSizeCategory = true
+        textView.typingAttributes = editorAttributes
+        if !initialText.isEmpty {
+            textView.attributedText = NSAttributedString(string: initialText, attributes: editorAttributes)
+        }
         textView.backgroundColor = .clear
         textView.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
         textView.delegate = self
@@ -100,13 +108,16 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
         textView.smartQuotesType = .no
 
         placeholder.text = L("Write a memo. Use #tags to group it.")
-        placeholder.font = textView.font
+        placeholder.font = editorFont
+        placeholder.adjustsFontForContentSizeCategory = true
         placeholder.textColor = .placeholderText
+        placeholder.numberOfLines = 0
         textView.addSubview(placeholder)
         placeholder.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             placeholder.topAnchor.constraint(equalTo: textView.topAnchor, constant: 16),
             placeholder.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: 21),
+            placeholder.trailingAnchor.constraint(lessThanOrEqualTo: textView.frameLayoutGuide.trailingAnchor, constant: -21),
         ])
 
         attachmentsScroll.showsHorizontalScrollIndicator = false
@@ -335,7 +346,24 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
 
     // MARK: Editing helpers
 
+    private var editorAttributes: [NSAttributedString.Key: Any] {
+        let font = Theme.font(.body)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = font.pointSize * 0.25
+        return [
+            .font: font,
+            .foregroundColor: UIColor.label,
+            .paragraphStyle: paragraph,
+        ]
+    }
+
+    private func replaceCharacters(in range: NSRange, with string: String) {
+        textView.textStorage.replaceCharacters(in: range, with: NSAttributedString(string: string, attributes: editorAttributes))
+        textView.typingAttributes = editorAttributes
+    }
+
     private func insert(_ text: String) {
+        textView.typingAttributes = editorAttributes
         textView.insertText(text)
         textView.becomeFirstResponder()
     }
@@ -344,7 +372,7 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
         let range = textView.selectedRange
         let ns = textView.text as NSString
         let selected = ns.substring(with: range)
-        textView.textStorage.replaceCharacters(in: range, with: prefix + selected + suffix)
+        replaceCharacters(in: range, with: prefix + selected + suffix)
         textView.selectedRange = NSRange(location: range.location + (prefix as NSString).length, length: (selected as NSString).length)
         textViewDidChange(textView)
         textView.becomeFirstResponder()
@@ -360,10 +388,10 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
         let lineText = ns.substring(with: lineRange)
         let caret = textView.selectedRange.location
         if lineText.hasPrefix(prefix) {
-            textView.textStorage.replaceCharacters(in: NSRange(location: lineRange.location, length: (prefix as NSString).length), with: "")
+            replaceCharacters(in: NSRange(location: lineRange.location, length: (prefix as NSString).length), with: "")
             textView.selectedRange = NSRange(location: max(caret - (prefix as NSString).length, lineRange.location), length: 0)
         } else {
-            textView.textStorage.replaceCharacters(in: NSRange(location: lineRange.location, length: 0), with: prefix)
+            replaceCharacters(in: NSRange(location: lineRange.location, length: 0), with: prefix)
             textView.selectedRange = NSRange(location: caret + (prefix as NSString).length, length: 0)
         }
         textViewDidChange(textView)
@@ -377,10 +405,10 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
         let caret = textView.selectedRange.location
         if let m = lineText.firstMatch(of: #/^- \[[ xX]\] /#) {
             let len = lineText.distance(from: m.range.lowerBound, to: m.range.upperBound)
-            textView.textStorage.replaceCharacters(in: NSRange(location: lineRange.location, length: len), with: "")
+            replaceCharacters(in: NSRange(location: lineRange.location, length: len), with: "")
             textView.selectedRange = NSRange(location: max(caret - len, lineRange.location), length: 0)
         } else {
-            textView.textStorage.replaceCharacters(in: NSRange(location: lineRange.location, length: 0), with: "- [ ] ")
+            replaceCharacters(in: NSRange(location: lineRange.location, length: 0), with: "- [ ] ")
             textView.selectedRange = NSRange(location: caret + 6, length: 0)
         }
         textViewDidChange(textView)
@@ -408,16 +436,26 @@ final class ComposeViewController: UIViewController, UITextViewDelegate, PHPicke
         guard let marker else { return true }
         if emptyItem {
             // Remove the empty marker instead of continuing the list.
-            textView.textStorage.replaceCharacters(in: NSRange(location: lineRange.location, length: range.location - lineRange.location), with: "")
+            replaceCharacters(in: NSRange(location: lineRange.location, length: range.location - lineRange.location), with: "")
             textView.selectedRange = NSRange(location: lineRange.location, length: 0)
         } else {
+            textView.typingAttributes = editorAttributes
             textView.insertText("\n" + marker)
         }
         textViewDidChange(textView)
         return false
     }
 
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        if textView.text.isEmpty {
+            textView.typingAttributes = editorAttributes
+        }
+    }
+
     func textViewDidChange(_ textView: UITextView) {
+        if textView.text.isEmpty {
+            textView.typingAttributes = editorAttributes
+        }
         updateState()
         scheduleDraftSave()
     }

@@ -10,8 +10,7 @@ protocol MemoCellDelegate: AnyObject {
     func memoCellMenu(for memo: Memo) -> UIMenu?
 }
 
-/// One memo as an entry in a journal: a time, the text, then attachments and responses.
-/// Entries sit directly on the page and are divided by hairlines, not boxed into cards.
+/// One memo presented as a distinct rounded card: header metadata, body, attachments, and responses.
 final class MemoCell: UITableViewCell, MemoTextViewDelegate {
     static let reuseID = "MemoCell"
     static let collapsedLines = 10
@@ -23,33 +22,76 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         case compact
     }
 
+    enum Style {
+        /// Standard timeline / hero card.
+        case card
+        /// Slightly more compact card for comments under a memo.
+        case comment
+
+        var cornerRadius: CGFloat {
+            switch self {
+            case .card: Theme.cardRadius
+            case .comment: Theme.commentCardRadius
+            }
+        }
+
+        var contentInsets: UIEdgeInsets {
+            switch self {
+            case .card: Theme.cardPadding
+            case .comment: Theme.commentCardPadding
+            }
+        }
+
+        var verticalMargin: CGFloat {
+            switch self {
+            case .card: 5
+            case .comment: 4
+            }
+        }
+    }
+
     weak var delegate: MemoCellDelegate?
     private(set) var memo: Memo?
 
-    /// The text column; also the target for context-menu previews.
+    /// Outer shadow container aligned to the readable column.
     let column = UIView()
-    /// Where a popover about this memo (Share) should point: the More button, or the text column without one.
-    var popoverAnchor: UIView { moreButton.isHidden ? column : moreButton }
+    /// The visible rounded card surface; also the target for context-menu previews.
+    let cardView = UIView()
+    /// Where a popover about this memo (Share) should point: the More button, or the card without one.
+    var popoverAnchor: UIView { moreButton.isHidden ? cardView : moreButton }
+
+    private var cellStyle: Style = .card
+    private var highlightsOnTouch = true
+    private var showsPinnedBorder = false
+
+    private var columnTop: NSLayoutConstraint!
+    private var columnBottom: NSLayoutConstraint!
+    private var stackTop: NSLayoutConstraint!
+    private var stackLeading: NSLayoutConstraint!
+    private var stackBottom: NSLayoutConstraint!
+    private var stackTrailing: NSLayoutConstraint!
+
     private let stack = UIStackView()
     private let header = UIStackView()
     private let avatar = AvatarView()
     private let nameLabel = UILabel()
     private let timeLabel = UILabel()
-    private let pinIcon = UIImageView()
+    private let pinBadge = UIButton(type: .system)
     private let visibilityIcon = UIImageView()
     private let moreButton = UIButton(type: .system)
     private let textView = MemoTextView()
     private let expandButton = UIButton(type: .system)
     private let imageGrid = ImageGridView()
     private let filesStack = UIStackView()
+    private let footerDivider = UIView.hairline()
     private let footer = UIStackView()
     private let reactionsStack = UIStackView()
     private let commentLabel = UILabel()
-    private let divider = UIView.hairline()
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         backgroundColor = .clear
+        contentView.backgroundColor = .clear
         selectionStyle = .none
         setup()
     }
@@ -58,19 +100,42 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
 
     private func setup() {
         contentView.addSubview(column)
-        column.pinToColumn(of: contentView)
+        column.translatesAutoresizingMaskIntoConstraints = false
+        let leading = column.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Theme.cardMargin)
+        leading.priority = .defaultHigh
+        let trailing = column.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Theme.cardMargin)
+        trailing.priority = .defaultHigh
+        columnTop = column.topAnchor.constraint(equalTo: contentView.topAnchor, constant: Style.card.verticalMargin)
+        columnBottom = column.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Style.card.verticalMargin)
+        NSLayoutConstraint.activate([
+            columnTop, columnBottom,
+            column.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+            column.widthAnchor.constraint(lessThanOrEqualToConstant: Theme.readableWidth),
+            column.leadingAnchor.constraint(greaterThanOrEqualTo: contentView.leadingAnchor, constant: Theme.cardMargin),
+            leading, trailing,
+        ])
+
+        column.layer.shadowColor = UIColor.black.cgColor
+        column.layer.shadowRadius = 4
+        column.layer.shadowOffset = CGSize(width: 0, height: 1)
+
+        cardView.backgroundColor = Theme.cardBackground
+        cardView.layer.cornerRadius = Style.card.cornerRadius
+        cardView.layer.cornerCurve = .continuous
+        cardView.clipsToBounds = true
+        column.addSubview(cardView)
+        cardView.pinEdges(to: column)
 
         stack.axis = .vertical
-        stack.spacing = 8
-        column.addSubview(stack)
-        stack.pinEdges(to: column, insets: UIEdgeInsets(top: 14, left: 0, bottom: 16, right: 0))
-
-        column.addSubview(divider)
-        NSLayoutConstraint.activate([
-            divider.leadingAnchor.constraint(equalTo: column.leadingAnchor),
-            divider.trailingAnchor.constraint(equalTo: column.trailingAnchor),
-            divider.bottomAnchor.constraint(equalTo: column.bottomAnchor),
-        ])
+        stack.spacing = 10
+        cardView.addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let insets = Style.card.contentInsets
+        stackTop = stack.topAnchor.constraint(equalTo: cardView.topAnchor, constant: insets.top)
+        stackLeading = stack.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: insets.left)
+        stackBottom = stack.bottomAnchor.constraint(equalTo: cardView.bottomAnchor, constant: -insets.bottom)
+        stackTrailing = stack.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -insets.right)
+        NSLayoutConstraint.activate([stackTop, stackLeading, stackBottom, stackTrailing])
 
         // Header: [avatar name] time · pin · visibility ……… more
         avatar.translatesAutoresizingMaskIntoConstraints = false
@@ -79,20 +144,33 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         nameLabel.font = Theme.font(.subheadline, weight: .semibold)
         nameLabel.setContentHuggingPriority(.required, for: .horizontal)
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        timeLabel.font = Theme.tabular(.footnote)
+        timeLabel.font = Theme.tabular(.footnote, weight: .medium)
         timeLabel.textColor = Theme.secondaryText
         timeLabel.setContentHuggingPriority(.required, for: .horizontal)
-        pinIcon.image = Icon.pin.image(14, filled: true)
-        pinIcon.tintColor = Theme.accent
+
+        var pinConfig = UIButton.Configuration.filled()
+        pinConfig.cornerStyle = .capsule
+        pinConfig.image = Icon.pin.image(11, filled: true)
+        pinConfig.imagePadding = 3
+        var pinTitle = AttributedString(L("Pinned"))
+        pinTitle.font = Theme.font(.caption2, weight: .semibold)
+        pinConfig.attributedTitle = pinTitle
+        pinConfig.baseBackgroundColor = Theme.tagBackground
+        pinConfig.baseForegroundColor = Theme.accent
+        pinConfig.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 6, bottom: 2, trailing: 7)
+        pinBadge.configuration = pinConfig
+        pinBadge.isUserInteractionEnabled = false
+        pinBadge.setContentHuggingPriority(.required, for: .horizontal)
+        pinBadge.setContentCompressionResistancePriority(.required, for: .horizontal)
+
         visibilityIcon.tintColor = Theme.tertiaryText
-        for icon in [pinIcon, visibilityIcon] {
-            icon.contentMode = .center
-            icon.setContentHuggingPriority(.required, for: .horizontal)
-        }
+        visibilityIcon.contentMode = .center
+        visibilityIcon.setContentHuggingPriority(.required, for: .horizontal)
+
         var moreConfig = UIButton.Configuration.plain()
         moreConfig.image = Icon.more.image(20)
         moreConfig.baseForegroundColor = Theme.tertiaryText
-        moreConfig.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 0)
+        moreConfig.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 10, bottom: 4, trailing: 2)
         moreButton.configuration = moreConfig
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.accessibilityLabel = L("More")
@@ -103,11 +181,11 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         header.axis = .horizontal
         header.alignment = .center
         header.spacing = 6
-        [avatar, nameLabel, timeLabel, pinIcon, visibilityIcon, spacer, moreButton].forEach(header.addArrangedSubview)
+        [avatar, nameLabel, timeLabel, pinBadge, visibilityIcon, spacer, moreButton].forEach(header.addArrangedSubview)
         header.setCustomSpacing(8, after: avatar)
         header.setCustomSpacing(8, after: nameLabel)
         stack.addArrangedSubview(header)
-        stack.setCustomSpacing(6, after: header)
+        stack.setCustomSpacing(8, after: header)
 
         textView.memoDelegate = self
         stack.addArrangedSubview(textView)
@@ -120,45 +198,95 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         expand.contentInsets = .zero
         expandButton.configuration = expand
         expandButton.contentHorizontalAlignment = .leading
-        expandButton.isUserInteractionEnabled = false // tapping the entry opens it
+        expandButton.isUserInteractionEnabled = false // tapping the card opens it
         stack.addArrangedSubview(expandButton)
-        stack.setCustomSpacing(4, after: textView)
 
         imageGrid.onTap = { [weak self] index in
             guard let self, let memo else { return }
             delegate?.memoCell(self, didTapImageAt: index, in: memo)
         }
         stack.addArrangedSubview(imageGrid)
-        stack.setCustomSpacing(10, after: expandButton)
 
         filesStack.axis = .vertical
         filesStack.spacing = 6
         stack.addArrangedSubview(filesStack)
 
+        footerDivider.alpha = 0.55
+        stack.addArrangedSubview(footerDivider)
+
         reactionsStack.axis = .horizontal
         reactionsStack.spacing = 6
         commentLabel.font = Theme.tabular(.footnote, weight: .medium)
         commentLabel.textColor = Theme.secondaryText
+        commentLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         footer.axis = .horizontal
         footer.alignment = .center
         footer.spacing = 12
         [reactionsStack, commentLabel, UIView()].forEach(footer.addArrangedSubview)
         stack.addArrangedSubview(footer)
+
+        updateCardChrome()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (cell: MemoCell, _: UITraitCollection) in
+            cell.updateCardChrome()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if column.layer.shadowOpacity > 0 {
+            column.layer.shadowPath = UIBezierPath(roundedRect: column.bounds, cornerRadius: cellStyle.cornerRadius).cgPath
+        } else {
+            column.layer.shadowPath = nil
+        }
+    }
+
+    private func updateCardChrome() {
+        let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : UITraitCollection.current.displayScale
+        cardView.layer.borderWidth = 1 / max(scale, 1)
+        let border = showsPinnedBorder ? Theme.pinnedCardBorder : Theme.cardBorder
+        cardView.layer.borderColor = border.resolvedColor(with: traitCollection).cgColor
+        column.layer.shadowOpacity = traitCollection.userInterfaceStyle == .dark ? 0 : 0.035
+        setNeedsLayout()
+    }
+
+    private func applyStyle(_ style: Style) {
+        guard cellStyle != style else { return }
+        cellStyle = style
+        cardView.layer.cornerRadius = style.cornerRadius
+        columnTop.constant = style.verticalMargin
+        columnBottom.constant = -style.verticalMargin
+        let insets = style.contentInsets
+        stackTop.constant = insets.top
+        stackLeading.constant = insets.left
+        stackBottom.constant = -insets.bottom
+        stackTrailing.constant = -insets.right
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
         memo = nil
+        cardView.backgroundColor = Theme.cardBackground
     }
 
     /// - Parameters:
     ///   - width: the table view's width, used to size images and decide whether to collapse.
     ///   - collapse: truncate long memos (timeline); pass `false` in the detail view.
-    ///   - isLast: hides the divider under the last entry of a section.
-    func configure(memo: Memo, width: CGFloat, showCreator: Bool, collapse: Bool, timeStyle: TimeStyle, isLast: Bool = false) {
+    ///   - style: `.card` for timeline/hero entries, `.comment` for compact comment cards.
+    ///   - interactive: enables subtle pressed-card highlight on touch (true in timeline, false in detail).
+    func configure(memo: Memo, width: CGFloat, showCreator: Bool, collapse: Bool, timeStyle: TimeStyle,
+                   style: Style = .card, interactive: Bool = true) {
         self.memo = memo
-        let contentWidth = UIView.columnWidth(in: width)
-        divider.setHiddenIfNeeded(isLast)
+        self.highlightsOnTouch = interactive
+        applyStyle(style)
+
+        let shouldHighlightPin = memo.pinned && style == .card
+        if showsPinnedBorder != shouldHighlightPin {
+            showsPinnedBorder = shouldHighlightPin
+            updateCardChrome()
+        }
+
+        let insets = style.contentInsets
+        let contentWidth = max(UIView.columnWidth(in: width, margin: Theme.cardMargin) - insets.left - insets.right, 50)
 
         avatar.setHiddenIfNeeded(!showCreator)
         nameLabel.setHiddenIfNeeded(!showCreator)
@@ -180,8 +308,7 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         case .time: Formatters.time.string(from: memo.displayDate)
         case .compact: Formatters.compact(memo.displayDate)
         }
-        pinIcon.setHiddenIfNeeded(!memo.pinned)
-        pinIcon.accessibilityLabel = L("Pinned")
+        pinBadge.setHiddenIfNeeded(!memo.pinned)
         // Private is the norm; only mark entries that others can see.
         visibilityIcon.setHiddenIfNeeded(memo.visibility == .private || memo.visibility == .unspecified)
         visibilityIcon.image = memo.visibility.icon.image(14)
@@ -202,6 +329,7 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         textView.textContainer.maximumNumberOfLines = truncated ? Self.collapsedLines : 0
         textView.invalidateIntrinsicContentSize()
         expandButton.setHiddenIfNeeded(!truncated)
+        stack.setCustomSpacing(truncated ? 4 : 10, after: textView)
 
         let client = AppState.shared.client
         let urls = memo.imageAttachments.compactMap { client?.fileURL(for: $0, thumbnail: true) }
@@ -216,7 +344,7 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         let me = AccountStore.shared.current?.userName
         let grouped = Dictionary(grouping: memo.reactions, by: \.reactionType)
         let order = memo.reactions.map(\.reactionType).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-        for emoji in order.prefix(6) {
+        for emoji in order.prefix(5) {
             let list = grouped[emoji] ?? []
             let chip = ChipButton(title: "\(emoji) \(list.count)", highlighted: list.contains { $0.creator == me })
             chip.addAction(UIAction { [weak self] _ in
@@ -237,7 +365,9 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
             commentLabel.attributedText = nil
         }
         commentLabel.setHiddenIfNeeded(memo.commentCount == 0)
-        footer.setHiddenIfNeeded(memo.reactions.isEmpty && memo.commentCount == 0)
+        let hideFooter = memo.reactions.isEmpty && memo.commentCount == 0
+        footerDivider.setHiddenIfNeeded(hideFooter)
+        footer.setHiddenIfNeeded(hideFooter)
     }
 
     private func fileRow(_ file: Attachment) -> UIView {
@@ -257,8 +387,9 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
         config.titleAlignment = .leading
         config.titleLineBreakMode = .byTruncatingMiddle
         var bg = UIBackgroundConfiguration.clear()
-        bg.strokeColor = .separator
-        bg.strokeWidth = 1
+        bg.backgroundColor = .quaternarySystemFill
+        bg.strokeColor = .separator.withAlphaComponent(0.5)
+        bg.strokeWidth = 1 / max(traitCollection.displayScale, 1)
         bg.cornerRadius = 10
         config.background = bg
         let button = UIButton(configuration: config)
@@ -274,8 +405,9 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
 
     override func setHighlighted(_ highlighted: Bool, animated: Bool) {
         super.setHighlighted(highlighted, animated: animated)
-        UIView.animate(withDuration: highlighted ? 0 : 0.25) {
-            self.contentView.backgroundColor = highlighted ? .systemFill.withAlphaComponent(0.5) : .clear
+        guard highlightsOnTouch else { return }
+        UIView.animate(withDuration: highlighted ? 0.05 : 0.22) {
+            self.cardView.backgroundColor = highlighted ? Theme.cardHighlight : Theme.cardBackground
         }
     }
 
@@ -291,7 +423,7 @@ final class MemoCell: UITableViewCell, MemoTextViewDelegate {
     }
 }
 
-/// Day heading in the timeline.
+/// Section heading in grouped card lists (pinned memos, comments).
 final class DayHeaderView: UITableViewHeaderFooterView {
     static let reuseID = "DayHeader"
     private let label = UILabel()
@@ -299,16 +431,16 @@ final class DayHeaderView: UITableViewHeaderFooterView {
     override init(reuseIdentifier: String?) {
         super.init(reuseIdentifier: reuseIdentifier)
         var bg = UIBackgroundConfiguration.clear()
-        bg.backgroundColor = Theme.background
+        bg.backgroundColor = .clear
         backgroundConfiguration = bg
         label.font = Theme.font(.footnote, weight: .semibold)
         label.adjustsFontForContentSizeCategory = true
         label.accessibilityTraits = .header
         let column = UIView()
         contentView.addSubview(column)
-        column.pinToColumn(of: contentView)
+        column.pinToColumn(of: contentView, horizontalMargin: Theme.cardMargin + 4)
         column.addSubview(label)
-        label.pinEdges(to: column, insets: UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0))
+        label.pinEdges(to: column, insets: UIEdgeInsets(top: 14, left: 0, bottom: 6, right: 0))
     }
 
     required init?(coder: NSCoder) { fatalError() }

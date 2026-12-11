@@ -8,7 +8,7 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
     private var commentsLoaded = false
     private lazy var actions = MemoActions(host: self)
 
-    private let tableView = UITableView(frame: .zero, style: .plain)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
     private let inputBar = UIView()
     private let field = UITextField()
     private let sendButton = UIButton(type: .system)
@@ -28,12 +28,14 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = Theme.background
+        view.backgroundColor = Theme.groupedBackground
         navigationItem.largeTitleDisplayMode = .never
         updateTitle()
 
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
+        tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 8))
+        tableView.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 16))
         tableView.dataSource = self
         tableView.delegate = self
         tableView.trackScrollAnchor()
@@ -99,6 +101,8 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
         line.translatesAutoresizingMaskIntoConstraints = false
 
         field.placeholder = L("Add a comment")
+        field.font = Theme.font(.callout)
+        field.adjustsFontForContentSizeCategory = true
         field.borderStyle = .none
         field.backgroundColor = .tertiarySystemFill
         field.layer.cornerRadius = 18
@@ -232,10 +236,10 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
         if indexPath.section == 0 {
             let showCreator = memo.creator != AccountStore.shared.current?.userName
             cell.configure(memo: memo, width: tableView.cellContentWidth, showCreator: showCreator, collapse: false,
-                           timeStyle: .compact, isLast: true)
+                           timeStyle: .compact, style: .card, interactive: false)
         } else {
             cell.configure(memo: comments[indexPath.row], width: tableView.cellContentWidth, showCreator: true, collapse: false,
-                           timeStyle: .compact, isLast: indexPath.row == comments.count - 1)
+                           timeStyle: .compact, style: .comment, interactive: false)
         }
         return cell
     }
@@ -252,30 +256,30 @@ final class MemoDetailViewController: UIViewController, UITableViewDataSource, U
     }
 
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        section == 1 ? UITableView.automaticDimension : 0
+        section == 1 ? UITableView.automaticDimension : CGFloat.leastNonzeroMagnitude
     }
 
-    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
-        guard section == 0 else { return nil }
-        // A full-width rule separates the memo from its conversation.
-        let container = UIView()
-        let rule = UIView.hairline()
-        container.addSubview(rule)
-        NSLayoutConstraint.activate([
-            rule.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            rule.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            rule.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
-        return container
-    }
+    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { nil }
 
-    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { section == 0 ? 8 : 24 }
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
+        section == 0 ? 4 : CGFloat.leastNonzeroMagnitude
+    }
 
     func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
         let target = indexPath.section == 0 ? memo : comments[indexPath.row]
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+        return UIContextMenuConfiguration(identifier: indexPath as NSIndexPath, previewProvider: nil) { [weak self] _ in
             self?.actions.menu(for: target)
         }
+    }
+
+    func tableView(_ tableView: UITableView, previewForHighlightingContextMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+        guard let ip = configuration.identifier as? IndexPath,
+              let cell = tableView.cellForRow(at: ip) as? MemoCell else { return nil }
+        let params = UIPreviewParameters()
+        let radius = ip.section == 0 ? Theme.cardRadius : Theme.commentCardRadius
+        params.visiblePath = UIBezierPath(roundedRect: cell.cardView.bounds, cornerRadius: radius)
+        params.backgroundColor = .clear
+        return UITargetedPreview(view: cell.cardView, parameters: params)
     }
 
     /// Cells size images and text for the table's width, so any width change (rotation, Stage Manager or

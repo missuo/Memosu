@@ -107,14 +107,20 @@ enum MarkdownRenderer {
                     quote.append(String(q)); i += 1
                 }
                 newBlock()
-                let para = paragraph(style, indent: 14)
-                let body = inline(quote.joined(separator: "\n"), font: .systemFont(ofSize: style.baseSize),
-                                  color: .secondaryLabel, para: para, style: style)
-                let bar = NSMutableAttributedString(string: "▍", attributes: [
-                    .foregroundColor: UIColor.tertiaryLabel, .font: UIFont.systemFont(ofSize: style.baseSize), .paragraphStyle: para,
-                ])
-                bar.append(body)
-                out.append(bar)
+                let para = paragraph(style, indent: 16, head: 0)
+                let barAttrs: [NSAttributedString.Key: Any] = [
+                    .foregroundColor: Theme.accent.withAlphaComponent(0.5),
+                    .font: UIFont.systemFont(ofSize: style.baseSize),
+                    .paragraphStyle: para,
+                ]
+                let quoted = NSMutableAttributedString()
+                for (idx, qLine) in quote.enumerated() {
+                    if idx > 0 { quoted.append(NSAttributedString(string: "\n", attributes: barAttrs)) }
+                    quoted.append(NSAttributedString(string: "▍ ", attributes: barAttrs))
+                    quoted.append(inline(qLine, font: .systemFont(ofSize: style.baseSize),
+                                         color: .secondaryLabel, para: para, style: style))
+                }
+                out.append(quoted)
                 continue
             }
 
@@ -172,7 +178,7 @@ enum MarkdownRenderer {
     private static func paragraph(_ style: Style, indent: CGFloat = 0, head: CGFloat? = nil,
                                   spacingBefore: CGFloat = 0, spacingAfter: CGFloat = 0) -> NSParagraphStyle {
         let p = NSMutableParagraphStyle()
-        p.lineSpacing = style.baseSize * 0.22
+        p.lineSpacing = style.baseSize * 0.25
         p.paragraphSpacing = spacingAfter
         p.paragraphSpacingBefore = spacingBefore
         p.firstLineHeadIndent = head ?? indent
@@ -273,9 +279,9 @@ enum MarkdownRenderer {
                     attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
                 }
                 if intent.contains(.code) {
-                    runFont = UIFont.monospacedSystemFont(ofSize: font.pointSize * 0.9, weight: .regular)
+                    runFont = UIFont.monospacedSystemFont(ofSize: font.pointSize * 0.88, weight: .regular)
                     attrs[.backgroundColor] = UIColor.tertiarySystemFill
-                    attrs[.foregroundColor] = UIColor.systemPink
+                    attrs[.foregroundColor] = style.textColor
                 }
             }
             if !traits.isEmpty, let d = runFont.fontDescriptor.withSymbolicTraits(runFont.fontDescriptor.symbolicTraits.union(traits)) {
@@ -310,7 +316,11 @@ enum MarkdownRenderer {
             // Pure numbers like "#1" are issue refs, not tags.
             if tag.allSatisfy(\.isNumber) { continue }
             guard let url = URL(string: "\(scheme)://tag/\(tag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? tag)") else { continue }
-            s.addAttributes([.link: url, .foregroundColor: Theme.accent], range: m.range)
+            var attrs: [NSAttributedString.Key: Any] = [.link: url, .foregroundColor: Theme.accent]
+            if let existing = s.attribute(.font, at: m.range.location, effectiveRange: nil) as? UIFont {
+                attrs[.font] = UIFont.systemFont(ofSize: existing.pointSize, weight: .medium)
+            }
+            s.addAttributes(attrs, range: m.range)
         }
     }
 

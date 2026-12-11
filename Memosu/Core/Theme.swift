@@ -22,22 +22,40 @@ enum Theme {
 
     static let background = UIColor.systemBackground
     static let groupedBackground = UIColor.systemGroupedBackground
+    static let cardBackground = UIColor.secondarySystemGroupedBackground
+    static let cardHighlight = UIColor { tc in
+        tc.userInterfaceStyle == .dark ? .tertiarySystemGroupedBackground : .systemGray6
+    }
+    static let cardBorder = UIColor { tc in
+        tc.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.09) : UIColor.black.withAlphaComponent(0.06)
+    }
+    static let pinnedCardBorder = UIColor { tc in
+        (UIColor(named: "AccentColor") ?? .systemBlue).withAlphaComponent(tc.userInterfaceStyle == .dark ? 0.42 : 0.30)
+    }
     static let secondaryText = UIColor.secondaryLabel
     static let tertiaryText = UIColor.tertiaryLabel
     static let tagBackground = UIColor { tc in
-        (UIColor(named: "AccentColor") ?? .systemBlue).withAlphaComponent(tc.userInterfaceStyle == .dark ? 0.20 : 0.10)
+        (UIColor(named: "AccentColor") ?? .systemBlue).withAlphaComponent(tc.userInterfaceStyle == .dark ? 0.22 : 0.10)
     }
 
     /// Text column width on wide screens (iPad, unfolded foldables).
     static let readableWidth: CGFloat = 640
     static let margin: CGFloat = 20
+    static let cardMargin: CGFloat = 16
+    static let cardRadius: CGFloat = 14
+    static let cardPadding = UIEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+    static let commentCardRadius: CGFloat = 12
+    static let commentCardPadding = UIEdgeInsets(top: 12, left: 14, bottom: 12, right: 14)
 
     static var bodyFont: UIFont { font(.body) }
 
     /// System sans (SF / PingFang) for reading.
     static func font(_ style: UIFont.TextStyle, weight: UIFont.Weight = .regular) -> UIFont {
-        let base = UIFont.preferredFont(forTextStyle: style)
-        return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: base.pointSize, weight: weight))
+        let defaultSize = UIFont.preferredFont(
+            forTextStyle: style,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
+        ).pointSize
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: defaultSize, weight: weight))
     }
 
     /// Titles and day headings: the system font, set apart by weight only.
@@ -206,24 +224,24 @@ extension UIView {
     }
 
     /// Pins to a centered text column: full width minus margins, at most `Theme.readableWidth`.
-    func pinToColumn(of host: UIView, top: CGFloat = 0, bottom: CGFloat = 0) {
+    func pinToColumn(of host: UIView, horizontalMargin: CGFloat = Theme.margin, top: CGFloat = 0, bottom: CGFloat = 0) {
         translatesAutoresizingMaskIntoConstraints = false
-        let leading = leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: Theme.margin)
+        let leading = leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: horizontalMargin)
         leading.priority = .defaultHigh
-        let trailing = trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -Theme.margin)
+        let trailing = trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -horizontalMargin)
         trailing.priority = .defaultHigh
         NSLayoutConstraint.activate([
             topAnchor.constraint(equalTo: host.topAnchor, constant: top),
             bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -bottom),
             centerXAnchor.constraint(equalTo: host.centerXAnchor),
             widthAnchor.constraint(lessThanOrEqualToConstant: Theme.readableWidth),
-            leadingAnchor.constraint(greaterThanOrEqualTo: host.leadingAnchor, constant: Theme.margin),
+            leadingAnchor.constraint(greaterThanOrEqualTo: host.leadingAnchor, constant: horizontalMargin),
             leading, trailing,
         ])
     }
 
-    static func columnWidth(in width: CGFloat) -> CGFloat {
-        max(min(width - Theme.margin * 2, Theme.readableWidth), 50)
+    static func columnWidth(in width: CGFloat, margin: CGFloat = Theme.margin) -> CGFloat {
+        max(min(width - margin * 2, Theme.readableWidth), 50)
     }
 
     /// A one-pixel separator line that follows the display it is on (external displays, Duo screens).

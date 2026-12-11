@@ -36,7 +36,7 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     let source: Source
-    private let tableView = UITableView(frame: .zero, style: .plain)
+    private let tableView = UITableView(frame: .zero, style: .grouped)
     private let refresh = UIRefreshControl()
     private let composeButton = UIButton(type: .system)
     private lazy var actions = MemoActions(host: self)
@@ -68,21 +68,23 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = Theme.background
+        view.backgroundColor = Theme.groupedBackground
         navigationItem.largeTitleDisplayMode = .always
 
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
         tableView.sectionHeaderTopPadding = 0
+        tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: 6))
+        tableView.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNonzeroMagnitude))
         tableView.register(DayHeaderView.self, forHeaderFooterViewReuseIdentifier: DayHeaderView.reuseID)
         tableView.dataSource = self
         tableView.delegate = self
         tableView.trackScrollAnchor()
         tableView.prefetchDataSource = self
         tableView.register(MemoCell.self, forCellReuseIdentifier: MemoCell.reuseID)
-        tableView.estimatedRowHeight = 140
+        tableView.estimatedRowHeight = 148
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.contentInset.bottom = source.allowsCompose ? 88 : 12
+        tableView.contentInset.bottom = source.allowsCompose ? 88 : 16
         tableView.keyboardDismissMode = .onDrag
         refresh.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         tableView.refreshControl = refresh
@@ -271,12 +273,27 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
         }
     }
 
+    private func setLoadingMore(_ loading: Bool) {
+        if loading {
+            let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.startAnimating()
+            spinner.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 48)
+            tableView.tableFooterView = spinner
+        } else {
+            tableView.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNonzeroMagnitude))
+        }
+    }
+
     private func loadMore() {
         guard !isLoading, let token = nextPageToken, let client = AppState.shared.client else { return }
         isLoading = true
+        setLoadingMore(true)
         let q = query(pageToken: token)
         loadTask = Task {
-            defer { isLoading = false }
+            defer {
+                isLoading = false
+                setLoadingMore(false)
+            }
             do {
                 let page = try await client.listMemos(q)
                 guard !Task.isCancelled else { return }
@@ -409,9 +426,21 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
 
     // MARK: Table
 
-    /// One continuous list; each entry carries its own date and time.
+    /// Pinned entries get their own section when mixed with regular memos; otherwise one continuous list.
     private func rebuildSections() {
-        sections = memos.isEmpty ? [] : [DaySection(title: "", memos: memos, isPinned: false)]
+        guard !memos.isEmpty else { sections = []; return }
+        if source.groupsPinned {
+            let pinned = memos.filter(\.pinned)
+            let regular = memos.filter { !$0.pinned }
+            if !pinned.isEmpty && !regular.isEmpty {
+                sections = [
+                    DaySection(title: L("Pinned"), memos: pinned, isPinned: true),
+                    DaySection(title: L("Memos"), memos: regular, isPinned: false),
+                ]
+                return
+            }
+        }
+        sections = [DaySection(title: "", memos: memos, isPinned: false)]
     }
 
     private func memo(at indexPath: IndexPath) -> Memo { sections[indexPath.section].memos[indexPath.row] }
@@ -427,16 +456,30 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].memos.count }
 
-    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? { nil }
-    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 0 }
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let title = sections[section].title
+        guard !title.isEmpty else { return nil }
+        let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: DayHeaderView.reuseID) as! DayHeaderView
+        header.configure(title: title)
+        return header
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        sections[section].title.isEmpty ? CGFloat.leastNonzeroMagnitude : UITableView.automaticDimension
+    }
+
+    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { nil }
+
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
+        sections[section].isPinned ? 6 : CGFloat.leastNonzeroMagnitude
+    }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: MemoCell.reuseID, for: indexPath) as! MemoCell
         cell.delegate = self
         let section = sections[indexPath.section]
         cell.configure(memo: section.memos[indexPath.row], width: tableView.cellContentWidth, showCreator: source.showsCreator,
-                       collapse: true, timeStyle: .compact,
-                       isLast: indexPath.row == section.memos.count - 1)
+                       collapse: true, timeStyle: .compact, style: .card, interactive: true)
         return cell
     }
 
@@ -469,9 +512,9 @@ final class MemoListViewController: UIViewController, UITableViewDataSource, UIT
         guard let name = configuration.identifier as? String, let ip = indexPath(of: name),
               let cell = tableView.cellForRow(at: ip) as? MemoCell else { return nil }
         let params = UIPreviewParameters()
-        params.visiblePath = UIBezierPath(roundedRect: cell.column.bounds.insetBy(dx: -10, dy: 2), cornerRadius: 12)
-        params.backgroundColor = Theme.background
-        return UITargetedPreview(view: cell.column, parameters: params)
+        params.visiblePath = UIBezierPath(roundedRect: cell.cardView.bounds, cornerRadius: Theme.cardRadius)
+        params.backgroundColor = .clear
+        return UITargetedPreview(view: cell.cardView, parameters: params)
     }
 
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {

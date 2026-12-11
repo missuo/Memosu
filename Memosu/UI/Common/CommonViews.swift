@@ -182,30 +182,45 @@ final class MemoTextView: UITextView, UITextViewDelegate {
 
 // MARK: - Image grid
 
-/// 1 image: wide; 2+: square tiles in a 3-column grid (like Memos web / MoeMemos).
+/// 1 image: wide; 2 images: 2-column; 4 images: 2×2; 3/5+: 3-column grid (capped at 9 tiles with a +N badge).
 final class ImageGridView: UIView {
+    static let maxVisible = 9
+
     var onTap: ((Int) -> Void)?
     private var imageViews: [UIImageView] = []
+    private let overflowLabel = UILabel()
     private var heightConstraint: NSLayoutConstraint!
     private var urls: [URL] = []
-    private let spacing: CGFloat = 4
+    private let spacing: CGFloat = 5
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         heightConstraint = heightAnchor.constraint(equalToConstant: 0)
         heightConstraint.priority = .init(999)
         heightConstraint.isActive = true
+
+        overflowLabel.font = Theme.tabular(.headline, weight: .semibold)
+        overflowLabel.textColor = .white
+        overflowLabel.textAlignment = .center
+        overflowLabel.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        overflowLabel.isHidden = true
+        overflowLabel.isUserInteractionEnabled = false
+
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) { (view: ImageGridView, _: UITraitCollection) in
+            view.updateTileBorders()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     func configure(urls: [URL], width: CGFloat) {
         self.urls = urls
-        while imageViews.count < urls.count {
+        let visibleCount = min(urls.count, Self.maxVisible)
+        let cornerRadius: CGFloat = visibleCount == 1 ? 10 : 8
+        while imageViews.count < visibleCount {
             let iv = UIImageView()
             iv.contentMode = .scaleAspectFill
             iv.clipsToBounds = true
-            iv.layer.cornerRadius = 6
             iv.layer.cornerCurve = .continuous
             iv.backgroundColor = .tertiarySystemFill
             iv.isUserInteractionEnabled = true
@@ -214,33 +229,81 @@ final class ImageGridView: UIView {
             imageViews.append(iv)
         }
         for (i, iv) in imageViews.enumerated() {
-            iv.isHidden = i >= urls.count
+            iv.isHidden = i >= visibleCount
             iv.tag = i
-            if i < urls.count { iv.setImage(url: urls[i]) } else { iv.cancelImageLoad(); iv.image = nil }
+            iv.layer.cornerRadius = cornerRadius
+            if i < visibleCount { iv.setImage(url: urls[i]) } else { iv.cancelImageLoad(); iv.image = nil }
         }
+        let extra = urls.count - Self.maxVisible
+        if extra > 0, let last = imageViews.indices.contains(Self.maxVisible - 1) ? imageViews[Self.maxVisible - 1] : nil {
+            overflowLabel.text = "+\(extra)"
+            overflowLabel.isHidden = false
+            if overflowLabel.superview !== last { last.addSubview(overflowLabel) }
+        } else {
+            overflowLabel.isHidden = true
+        }
+        updateTileBorders()
         heightConstraint.constant = Self.height(count: urls.count, width: width)
         setNeedsLayout()
     }
 
+    private func updateTileBorders() {
+        let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : UITraitCollection.current.displayScale
+        let borderWidth = 1 / max(scale, 1)
+        let borderColor = UIColor.separator.withAlphaComponent(0.35).resolvedColor(with: traitCollection).cgColor
+        for iv in imageViews {
+            iv.layer.borderWidth = borderWidth
+            iv.layer.borderColor = borderColor
+        }
+    }
+
     static func height(count: Int, width: CGFloat) -> CGFloat {
-        guard count > 0, width > 0 else { return 0 }
-        if count == 1 { return min(width * 0.66, 300) }
-        let side = (width - 8) / 3
-        let rows = CGFloat((count + 2) / 3)
-        return rows * side + (rows - 1) * 4
+        let visible = min(count, maxVisible)
+        guard visible > 0, width > 0 else { return 0 }
+        let spacing: CGFloat = 5
+        switch visible {
+        case 1:
+            return min(width * 0.62, 280)
+        case 2:
+            return min((width - spacing) / 2, 220)
+        case 4:
+            let side = min((width - spacing) / 2, 200)
+            return side * 2 + spacing
+        default:
+            let side = (width - spacing * 2) / 3
+            let rows = CGFloat((visible + 2) / 3)
+            return rows * side + (rows - 1) * spacing
+        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let w = bounds.width
-        if urls.count == 1 {
+        let visible = min(urls.count, Self.maxVisible)
+        guard visible > 0, w > 0 else { return }
+        switch visible {
+        case 1:
             imageViews.first?.frame = CGRect(x: 0, y: 0, width: w, height: bounds.height)
-            return
+        case 2:
+            let side = min((w - spacing) / 2, 220)
+            for i in 0..<2 {
+                imageViews[i].frame = CGRect(x: CGFloat(i) * (side + spacing), y: 0, width: side, height: side)
+            }
+        case 4:
+            let side = min((w - spacing) / 2, 200)
+            for i in 0..<4 {
+                let r = i / 2, c = i % 2
+                imageViews[i].frame = CGRect(x: CGFloat(c) * (side + spacing), y: CGFloat(r) * (side + spacing), width: side, height: side)
+            }
+        default:
+            let side = (w - spacing * 2) / 3
+            for i in 0..<visible {
+                let r = i / 3, c = i % 3
+                imageViews[i].frame = CGRect(x: CGFloat(c) * (side + spacing), y: CGFloat(r) * (side + spacing), width: side, height: side)
+            }
         }
-        let side = (w - spacing * 2) / 3
-        for (i, iv) in imageViews.enumerated() where i < urls.count {
-            let r = i / 3, c = i % 3
-            iv.frame = CGRect(x: CGFloat(c) * (side + spacing), y: CGFloat(r) * (side + spacing), width: side, height: side)
+        if !overflowLabel.isHidden, let parent = overflowLabel.superview {
+            overflowLabel.frame = parent.bounds
         }
     }
 

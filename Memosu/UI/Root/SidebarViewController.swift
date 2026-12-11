@@ -233,10 +233,15 @@ private final class ProfileCell: UICollectionViewListCell {
             statsStack.addArrangedSubview(s)
         }
 
-        heatmap.translatesAutoresizingMaskIntoConstraints = false
+        let heatmapBox = UIView()
+        heatmapBox.backgroundColor = .quaternarySystemFill
+        heatmapBox.layer.cornerRadius = 12
+        heatmapBox.layer.cornerCurve = .continuous
+        heatmapBox.addSubview(heatmap)
+        heatmap.pinEdges(to: heatmapBox, insets: UIEdgeInsets(top: 10, left: 10, bottom: 10, right: 10))
         heatmap.heightAnchor.constraint(equalToConstant: 7 * 11 + 6 * 3).isActive = true
 
-        let stack = UIStackView(arrangedSubviews: [top, statsStack, heatmap])
+        let stack = UIStackView(arrangedSubviews: [top, statsStack, heatmapBox])
         stack.axis = .vertical
         stack.spacing = 16
         contentView.addSubview(stack)
