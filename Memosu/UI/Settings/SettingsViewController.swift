@@ -2,13 +2,16 @@ import MemosKit
 import UIKit
 
 final class SettingsViewController: UITableViewController {
-    enum Section: Int, CaseIterable { case accounts, sync, preferences, about, signOut }
+    enum Section: Int, CaseIterable { case accounts, sync, preferences, about, openSource, signOut }
 
     private struct Link {
         let title: String
         let value: String?
         let url: String?
+        var detail: String? = nil
     }
+
+    static let sourceURL = "https://github.com/missuo/Memosu"
 
     init() { super.init(style: .insetGrouped) }
     required init?(coder: NSCoder) { fatalError() }
@@ -22,7 +25,18 @@ final class SettingsViewController: UITableViewController {
             Link(title: L("Server Version"),
                  value: AppState.shared.profile?.version.map { "v\($0)" } ?? "–", url: nil),
             Link(title: L("Memos Documentation"), value: nil, url: "https://usememos.com/docs"),
-            Link(title: L("Fluent UI System Icons"), value: nil, url: "https://github.com/microsoft/fluentui-system-icons"),
+        ]
+    }
+
+    /// The app's own source, then what it's built on.
+    private var openSourceRows: [Link] {
+        [
+            Link(title: L("Source Code"), value: nil, url: Self.sourceURL,
+                 detail: "github.com/missuo/Memosu"),
+            Link(title: "MemosKit", value: nil, url: Self.sourceURL + "/tree/main/MemosKit",
+                 detail: L("Swift SDK for the Memos API")),
+            Link(title: "Fluent UI System Icons", value: nil, url: "https://github.com/microsoft/fluentui-system-icons",
+                 detail: L("Icons by Microsoft, MIT License")),
         ]
     }
 
@@ -47,6 +61,7 @@ final class SettingsViewController: UITableViewController {
         case .accounts: accounts.count + 1
         case .sync, .preferences, .signOut: 1
         case .about: aboutRows.count
+        case .openSource: openSourceRows.count
         }
     }
 
@@ -55,6 +70,7 @@ final class SettingsViewController: UITableViewController {
         case .accounts: L("Accounts")
         case .preferences: L("Writing")
         case .about: L("About")
+        case .openSource: L("Open Source")
         case .sync, .signOut: nil
         }
     }
@@ -147,6 +163,14 @@ final class SettingsViewController: UITableViewController {
             } else {
                 cell.accessoryType = .disclosureIndicator
             }
+        case .openSource:
+            let row = openSourceRows[indexPath.row]
+            content = UIListContentConfiguration.subtitleCell()
+            content.text = row.title
+            content.secondaryText = row.detail
+            content.secondaryTextProperties.color = Theme.secondaryText
+            content.textToSecondaryTextVerticalPadding = 2
+            cell.accessoryType = .disclosureIndicator
         case .signOut:
             content.text = L("Sign Out")
             content.textProperties.color = .systemRed
@@ -170,6 +194,8 @@ final class SettingsViewController: UITableViewController {
             }
         case .about:
             if let s = aboutRows[indexPath.row].url, let url = URL(string: s) { UIApplication.shared.open(url) }
+        case .openSource:
+            if let s = openSourceRows[indexPath.row].url, let url = URL(string: s) { UIApplication.shared.open(url) }
         case .signOut:
             guard let current = AccountStore.shared.current else { return }
             let message = AccountStore.shared.syncsWithICloud

@@ -492,17 +492,6 @@
         }
       }
     },
-    "Fluent UI System Icons": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fluent UI System Icons"
-          }
-        }
-      }
-    },
     "Format": {
       "extractionState": "manual",
       "localizations": {
@@ -532,6 +521,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐藏"
+          }
+        }
+      }
+    },
+    "Icons by Microsoft, MIT License": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft 出品的图标，MIT 许可证"
           }
         }
       }
@@ -862,6 +862,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开 Memo"
+          }
+        }
+      }
+    },
+    "Open Source": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开源"
           }
         }
       }
@@ -1218,6 +1229,17 @@
         }
       }
     },
+    "Source Code": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "源代码"
+          }
+        }
+      }
+    },
     "Space": {
       "extractionState": "manual",
       "localizations": {
@@ -1236,6 +1258,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除线"
+          }
+        }
+      }
+    },
+    "Swift SDK for the Memos API": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memos API 的 Swift SDK"
           }
         }
       }
